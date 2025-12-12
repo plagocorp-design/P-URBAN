@@ -1,26 +1,63 @@
 import React, { useState, useEffect } from 'react';
-import { Reservation } from '../../types';
+import { Reservation, Zone } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { useNotification } from '../../context/NotificationContext';
 import { db } from '../../services/firebase';
-import { collection, query, where, getDocs, doc, updateDoc, orderBy, serverTimestamp } from 'firebase/firestore';
-import { Calendar, CheckCircle, XCircle, Filter, Clock } from 'lucide-react';
+import { collection, query, where, getDocs, doc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
+import { Calendar, CheckCircle, XCircle, Filter, Clock, Plus, X, Save } from 'lucide-react';
 
 export const ReservationsPage: React.FC = () => {
   const { user } = useAuth();
+  const { addNotification } = useNotification();
   const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [zones, setZones] = useState<Zone[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  
+  // Modal State
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [formData, setFormData] = useState({
+    zoneId: '',
+    date: '',
+    startTime: '',
+    endTime: ''
+  });
+
+  const fetchZones = async () => {
+    if (!user?.complexId) return;
+    try {
+      const q = query(collection(db, 'zones'), where('complexId', '==', user.complexId), where('status', '==', 'active'));
+      const snap = await getDocs(q);
+      const fetchedZones = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Zone));
+      setZones(fetchedZones);
+      
+      // Set default zone if available
+      if (fetchedZones.length > 0) {
+        setFormData(prev => ({ ...prev, zoneId: fetchedZones[0].id }));
+      }
+    } catch (e) {
+      console.error("Error fetching zones", e);
+    }
+  };
 
   const fetchReservations = async () => {
     if (!user?.complexId) return;
     setLoading(true);
     try {
-      // In a real app, you would need composite indexes for complexId + date sorting
-      // For now, we fetch by complexId and sort in memory if index is missing
-      const q = query(
-        collection(db, 'reservations'), 
-        where('complexId', '==', user.complexId)
-      );
+      let q;
+      // Filter by role: Residents only see their own, Admins/Guards see all
+      if (user.role === 'resident') {
+        q = query(
+          collection(db, 'reservations'), 
+          where('complexId', '==', user.complexId),
+          where('userId', '==', user.uid)
+        );
+      } else {
+        q = query(
+          collection(db, 'reservations'), 
+          where('complexId', '==', user.complexId)
+        );
+      }
       
       const querySnapshot = await getDocs(q);
       const fetchedReservations: Reservation[] = [];
@@ -28,7 +65,7 @@ export const ReservationsPage: React.FC = () => {
         fetchedReservations.push({ id: doc.id, ...doc.data() } as Reservation);
       });
 
-      // Sort by date desc (newest first)
+      // Sort in memory (ideal: composite index in Firestore)
       fetchedReservations.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
       
       setReservations(fetchedReservations);
@@ -40,6 +77,7 @@ export const ReservationsPage: React.FC = () => {
   };
 
   useEffect(() => {
+    fetchZones();
     fetchReservations();
   }, [user]);
 
@@ -49,14 +87,56 @@ export const ReservationsPage: React.FC = () => {
         status: newStatus,
         updatedAt: serverTimestamp()
       });
-      // Optimistic update
       setReservations(prev => prev.map(res => 
         res.id === id ? { ...res, status: newStatus } : res
       ));
+      addNotification('Estado Actualizado', `La reserva ha sido ${newStatus === 'approved' ? 'aprobada' : 'rechazada'}.`, 'success');
     } catch (error) {
       console.error(`Error updating reservation ${id}:`, error);
-      alert("No se pudo actualizar el estado de la reserva.");
+      addNotification('Error', 'No se pudo actualizar la reserva.', 'error');
     }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.complexId) return;
+
+    // Basic validation
+    if (!formData.zoneId || !formData.date || !formData.startTime || !formData.endTime) {
+       addNotification('Error', 'Por favor completa todos los campos.', 'warning');
+       return;
+    }
+    
+    if (formData.startTime >= formData.endTime) {
+       addNotification('Error', 'La hora de inicio debe ser anterior a la hora de fin.', 'warning');
+       return;
+    }
+
+    try {
+       await addDoc(collection(db, 'reservations'), {
+          complexId: user.complexId,
+          userId: user.uid,
+          userName: user.displayName || 'Usuario',
+          zoneId: formData.zoneId,
+          date: formData.date,
+          startTime: formData.startTime,
+          endTime: formData.endTime,
+          status: 'pending',
+          createdAt: serverTimestamp()
+       });
+       addNotification('Solicitud Enviada', 'Tu reserva está pendiente de aprobación.', 'success');
+       setIsModalOpen(false);
+       setFormData({ ...formData, date: '', startTime: '', endTime: '' });
+       fetchReservations();
+    } catch (e) {
+       console.error(e);
+       addNotification('Error', 'No se pudo crear la reserva.', 'error');
+    }
+  };
+
+  const getZoneName = (id: string) => {
+    const zone = zones.find(z => z.id === id);
+    return zone ? zone.name : 'Zona Desconocida';
   };
 
   const filteredReservations = reservations.filter(res => 
@@ -90,18 +170,23 @@ export const ReservationsPage: React.FC = () => {
           <p className="text-slate-500">Gestiona las solicitudes de zonas comunes</p>
         </div>
         
-        <div className="flex items-center gap-2 bg-white border border-gray-300 rounded-lg px-3 py-2">
-          <Filter size={18} className="text-gray-500" />
-          <select 
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-transparent border-none outline-none text-sm text-gray-700 font-medium"
-          >
-            <option value="all">Todas</option>
-            <option value="pending">Pendientes</option>
-            <option value="approved">Aprobadas</option>
-            <option value="rejected">Rechazadas</option>
-          </select>
+        <div className="flex gap-3">
+           <div className="flex items-center gap-2 bg-white border border-gray-300 rounded-lg px-3 py-2">
+             <Filter size={18} className="text-gray-500" />
+             <select 
+               value={statusFilter}
+               onChange={(e) => setStatusFilter(e.target.value)}
+               className="bg-transparent border-none outline-none text-sm text-gray-700 font-medium"
+             >
+               <option value="all">Todas</option>
+               <option value="pending">Pendientes</option>
+               <option value="approved">Aprobadas</option>
+               <option value="rejected">Rechazadas</option>
+             </select>
+           </div>
+           <button onClick={() => setIsModalOpen(true)} className="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-blue-700 flex items-center gap-2">
+              <Plus size={20} /> Nueva Reserva
+           </button>
         </div>
       </div>
 
@@ -131,7 +216,7 @@ export const ReservationsPage: React.FC = () => {
                           <Calendar size={20} />
                         </div>
                         <div>
-                          <p className="font-semibold text-slate-900">{res.zoneId || 'Zona'}</p>
+                          <p className="font-semibold text-slate-900">{getZoneName(res.zoneId)}</p>
                           <p className="text-xs text-slate-500">{res.date}</p>
                         </div>
                       </div>
@@ -151,7 +236,7 @@ export const ReservationsPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right">
-                      {res.status === 'pending' && (
+                      {res.status === 'pending' && (user?.role === 'admin' || user?.role === 'superadmin') && (
                         <div className="flex items-center justify-end gap-2">
                           <button 
                             onClick={() => handleStatusChange(res.id, 'approved')}
@@ -169,6 +254,9 @@ export const ReservationsPage: React.FC = () => {
                           </button>
                         </div>
                       )}
+                      {res.status === 'pending' && user?.role === 'resident' && (
+                         <span className="text-xs text-gray-400 italic">Esperando aprobación</span>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -177,6 +265,78 @@ export const ReservationsPage: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {isModalOpen && (
+         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl w-full max-w-md p-6">
+               <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-xl font-bold">Nueva Reserva</h3>
+                  <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600"><X size={24}/></button>
+               </div>
+               
+               {zones.length === 0 ? (
+                  <div className="text-center py-6">
+                     <p className="text-gray-500">No hay zonas activas disponibles para reservar.</p>
+                  </div>
+               ) : (
+                  <form onSubmit={handleCreate} className="space-y-4">
+                     <div>
+                        <label className="block text-sm font-medium mb-1">Zona Común</label>
+                        <select 
+                           value={formData.zoneId} 
+                           onChange={e => setFormData({...formData, zoneId: e.target.value})} 
+                           className="w-full px-3 py-2 border rounded-lg bg-white"
+                        >
+                           {zones.map(z => (
+                              <option key={z.id} value={z.id}>{z.name} (Cap: {z.capacity})</option>
+                           ))}
+                        </select>
+                     </div>
+                     <div>
+                        <label className="block text-sm font-medium mb-1">Fecha</label>
+                        <input 
+                           type="date" 
+                           required 
+                           min={new Date().toISOString().split('T')[0]}
+                           value={formData.date} 
+                           onChange={e => setFormData({...formData, date: e.target.value})} 
+                           className="w-full px-3 py-2 border rounded-lg" 
+                        />
+                     </div>
+                     <div className="grid grid-cols-2 gap-4">
+                        <div>
+                           <label className="block text-sm font-medium mb-1">Hora Inicio</label>
+                           <input 
+                              type="time" 
+                              required 
+                              value={formData.startTime} 
+                              onChange={e => setFormData({...formData, startTime: e.target.value})} 
+                              className="w-full px-3 py-2 border rounded-lg" 
+                           />
+                        </div>
+                        <div>
+                           <label className="block text-sm font-medium mb-1">Hora Fin</label>
+                           <input 
+                              type="time" 
+                              required 
+                              value={formData.endTime} 
+                              onChange={e => setFormData({...formData, endTime: e.target.value})} 
+                              className="w-full px-3 py-2 border rounded-lg" 
+                           />
+                        </div>
+                     </div>
+                     
+                     <div className="flex justify-end gap-2 pt-4">
+                        <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg">Cancelar</button>
+                        <button type="submit" className="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-blue-700 flex items-center gap-2">
+                           <Save size={18} /> Solicitar
+                        </button>
+                     </div>
+                  </form>
+               )}
+            </div>
+         </div>
+      )}
     </div>
   );
 };

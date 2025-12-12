@@ -1,25 +1,48 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
-import { User, Mail, Phone, MapPin, Lock, Save } from 'lucide-react';
+import { db, auth } from '../services/firebase';
+import { doc, updateDoc } from 'firebase/firestore';
+import { sendPasswordResetEmail } from 'firebase/auth';
+import { User, Mail, Phone, MapPin, Lock, Save, Loader2 } from 'lucide-react';
 
 export const ProfilePage = () => {
   const { user } = useAuth();
   const { addNotification } = useNotification();
+  const [updating, setUpdating] = useState(false);
   
   const [formData, setFormData] = useState({
      displayName: user?.displayName || '',
      phone: user?.phone || '',
   });
 
-  const handleUpdate = (e: React.FormEvent) => {
+  const handleUpdate = async (e: React.FormEvent) => {
      e.preventDefault();
-     // In a real app, update Firestore user doc
-     addNotification('Perfil Actualizado', 'Tus datos han sido guardados correctamente.', 'success');
+     if (!user) return;
+     setUpdating(true);
+     try {
+        const userRef = doc(db, 'users', user.uid);
+        await updateDoc(userRef, {
+           displayName: formData.displayName,
+           phone: formData.phone
+        });
+        addNotification('Perfil Actualizado', 'Tus datos han sido guardados correctamente.', 'success');
+     } catch (error) {
+        console.error(error);
+        addNotification('Error', 'No se pudo actualizar el perfil.', 'error');
+     } finally {
+        setUpdating(false);
+     }
   };
 
-  const handleChangePassword = () => {
-     addNotification('Correo Enviado', 'Se ha enviado un enlace de restablecimiento a tu correo.', 'info');
+  const handleChangePassword = async () => {
+     if (!user?.email) return;
+     try {
+        await sendPasswordResetEmail(auth, user.email);
+        addNotification('Correo Enviado', 'Revisa tu bandeja de entrada para restablecer tu contraseña.', 'info');
+     } catch (error) {
+        addNotification('Error', 'No se pudo enviar el correo de restablecimiento.', 'error');
+     }
   };
 
   if (!user) return null;
@@ -37,7 +60,7 @@ export const ProfilePage = () => {
              <div className="w-24 h-24 mx-auto bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-3xl font-bold text-white mb-4 shadow-lg">
                 {user.displayName?.charAt(0)}
              </div>
-             <h3 className="font-bold text-xl text-slate-900">{user.displayName}</h3>
+             <h3 className="font-bold text-xl text-slate-900">{formData.displayName}</h3>
              <p className="text-slate-500 text-sm capitalize mb-4">{user.role}</p>
              
              <div className="bg-blue-50 p-3 rounded-lg text-sm text-blue-800 font-medium mb-2">
@@ -87,8 +110,9 @@ export const ProfilePage = () => {
                 </div>
 
                 <div className="flex justify-end">
-                   <button className="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-blue-700 flex items-center gap-2">
-                      <Save size={18} /> Guardar Cambios
+                   <button disabled={updating} className="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-blue-700 flex items-center gap-2 disabled:opacity-70">
+                      {updating ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />} 
+                      {updating ? 'Guardando...' : 'Guardar Cambios'}
                    </button>
                 </div>
              </form>
