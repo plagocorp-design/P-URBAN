@@ -1,5 +1,8 @@
 {
   "name": "p-urban",
   "description": "Comprehensive residential complex management platform featuring role-based access for Admins, Residents, Instructors, and Doormen (Porteros). Includes module management for users, zones, reservations, parking, and packages.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
 }

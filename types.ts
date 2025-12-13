@@ -1,4 +1,18 @@
-export type Role = 'superadmin' | 'admin' | 'instructor' | 'portero' | 'resident';
+
+export type Role = 'superadmin' | 'admin' | 'instructor' | 'portero' | 'resident' | 'supervisor';
+
+export interface ComplexModuleConfig {
+  pets: boolean;
+  intercom: boolean;
+  packages: boolean;
+  reservations: boolean;
+  parking: boolean;
+  marketplace: boolean;
+  iot: boolean;
+  accounting: boolean;
+  security: boolean;
+  documents: boolean;
+}
 
 export interface UserProfile {
   uid: string;
@@ -17,7 +31,9 @@ export interface Complex {
   id: string;
   name: string;
   address: string;
+  nit?: string; // Tax ID for thermal receipts
   logoUrl?: string;
+  modules: ComplexModuleConfig; // Feature flags
   settings?: {
     paymentDay: number; // Day of month
     interestRate: number; // % overdue interest
@@ -26,7 +42,32 @@ export interface Complex {
     contactEmail?: string;
     contactPhone?: string;
   };
+  parkingSettings?: {
+    freeMinutes: number;
+    carRatePerMinute: number;
+    motoRatePerMinute: number;
+  };
+  communicationSettings?: {
+    whatsapp: boolean;
+    sms: boolean;
+    email: boolean;
+  };
+  storageUsage?: number; // In MB, for Super Admin analytics
 }
+
+export interface CustodySession {
+  id: string;
+  complexId: string;
+  guardId: string;
+  guardName: string;
+  supervisorId: string; // Who authorized the shift
+  startTime: any;
+  endTime?: any;
+  status: 'active' | 'completed';
+  deviceId?: string; // Optional: Store device fingerprint
+}
+
+// ... existing types below (keep them) ...
 
 export interface Zone {
   id: string;
@@ -39,6 +80,7 @@ export interface Zone {
   closeTime: string;
   description?: string;
   imageUrl?: string;
+  instructorId?: string; // Assigned instructor
 }
 
 export interface Reservation {
@@ -51,10 +93,11 @@ export interface Reservation {
   startTime: string;
   endTime: string;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  attendance?: 'pending' | 'attended' | 'no_show'; // For Instructor tracking
   createdAt: any;
 }
 
-// Updated Package Interface
+// Updated Package Interface with Digital Proof
 export interface Package {
   id: string;
   complexId: string;
@@ -67,6 +110,9 @@ export interface Package {
   pickupDate?: any;
   pickupBy?: string;
   notes?: string;
+  // Proof of Delivery
+  signatureUrl?: string; // Base64 or URL
+  proofPhotoUrl?: string; // URL of photo taken
 }
 
 // --- MARKETPLACE ---
@@ -162,9 +208,11 @@ export interface ParkingSlot {
   complexId: string;
   number: string;
   type: 'resident' | 'visitor' | 'disabled';
+  vehicleType?: 'car' | 'moto';
   status: 'free' | 'occupied' | 'reserved';
   assignedToUnit?: string; // If resident type
   occupiedByPlate?: string; // If visitor type
+  entryTime?: any; // For fee calculation
   level?: string; // "Sótano 1", "Plataforma"
 }
 
@@ -210,6 +258,20 @@ export interface ChatMessage {
   channel: 'general' | 'admin' | 'security'; // Simple channel logic for demo
 }
 
+// --- INTERCOM & CALLS ---
+export interface CallSession {
+  id: string;
+  complexId: string;
+  callerId: string;
+  callerName: string;
+  receiverId: string; // User UID or 'porteria'
+  receiverName: string;
+  type: 'audio' | 'video';
+  status: 'ringing' | 'active' | 'ended' | 'rejected' | 'missed';
+  startedAt: any;
+  endedAt?: any;
+}
+
 // --- GUARD OPERATIONS ---
 
 export interface GuardShift {
@@ -234,6 +296,18 @@ export interface RoundLog {
   status: 'ok' | 'incident';
   notes?: string;
   synced?: boolean; // For offline mode
+}
+
+export interface AccessLog {
+  id: string;
+  complexId: string;
+  visitorName: string;
+  destinationUnit: string;
+  type: 'guest' | 'delivery' | 'service' | 'resident';
+  method: 'qr' | 'plate' | 'manual';
+  data: string; // The plate or code used
+  timestamp: any;
+  guardName: string;
 }
 
 // --- ACCOUNTING ---

@@ -11,6 +11,44 @@
       body {
         font-family: 'League Spartan', sans-serif;
       }
+      /* Hide scrollbar for Chrome, Safari and Opera */
+      .no-scrollbar::-webkit-scrollbar {
+          display: none;
+      }
+      /* Hide scrollbar for IE, Edge and Firefox */
+      .no-scrollbar {
+          -ms-overflow-style: none;  /* IE and Edge */
+          scrollbar-width: none;  /* Firefox */
+      }
+      /* Thermal Print Styles - Standard 58mm/80mm POS */
+      @media print {
+        @page {
+          margin: 0;
+          size: 80mm auto; 
+        }
+        body * {
+          visibility: hidden;
+        }
+        #thermal-receipt, #thermal-receipt * {
+          visibility: visible;
+        }
+        #thermal-receipt {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 100%;
+          max-width: 80mm;
+          color: black;
+          background: white;
+          font-family: 'Courier New', monospace;
+          font-size: 12px;
+          line-height: 1.2;
+          padding: 5px;
+        }
+        .no-print {
+          display: none !important;
+        }
+      }
     </style>
   <script type="importmap">
 {
@@ -19,12 +57,17 @@
     "react/": "https://esm.sh/react@18.2.0/",
     "react-dom": "https://esm.sh/react-dom@18.2.0",
     "react-dom/": "https://esm.sh/react-dom@18.2.0/",
-    "firebase/": "https://esm.sh/firebase@10.8.0/",
     "firebase/app": "https://esm.sh/firebase@10.8.0/app",
-    "firebase/auth": "https://esm.sh/firebase@10.8.0/auth",
-    "firebase/firestore": "https://esm.sh/firebase@10.8.0/firestore",
+    "firebase/auth": "https://esm.sh/firebase@10.8.0/auth?deps=firebase@10.8.0",
+    "firebase/firestore": "https://esm.sh/firebase@10.8.0/firestore?deps=firebase@10.8.0",
+    "firebase/storage": "https://esm.sh/firebase@10.8.0/storage?deps=firebase@10.8.0",
     "react-router-dom": "https://esm.sh/react-router-dom@6.22.1",
-    "lucide-react": "https://esm.sh/lucide-react@0.344.0"
+    "lucide-react": "https://esm.sh/lucide-react@0.344.0",
+    "recharts": "https://esm.sh/recharts@2.12.0?external=react,react-dom",
+    "jspdf": "https://esm.sh/jspdf@2.5.1",
+    "jspdf-autotable": "https://esm.sh/jspdf-autotable@3.8.2?deps=jspdf@2.5.1",
+    "tesseract.js": "https://esm.sh/tesseract.js@5.0.5",
+    "firebase/": "https://esm.sh/firebase@^12.6.0/"
   }
 }
 </script>

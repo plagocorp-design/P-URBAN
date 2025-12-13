@@ -23,8 +23,10 @@ import { IoTControlPage } from './pages/admin/IoTControl';
 import { ParkingPage } from './pages/Parking'; 
 import { DocumentsPage } from './pages/Documents'; 
 import { ProfilePage } from './pages/Profile'; 
-import { LostFoundPage } from './pages/services/LostFound'; // Added
-import { PetsPage } from './pages/services/Pets'; // Added
+import { LostFoundPage } from './pages/services/LostFound';
+import { PetsPage } from './pages/services/Pets'; 
+import { ComplexesPage } from './pages/superadmin/Complexes'; // New
+import { CustodyPage } from './pages/porteria/Custody'; // New
 
 const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
@@ -68,6 +70,13 @@ const AppRoutes = () => {
       {/* New Service Modules */}
       <Route path="/lost-found" element={<PrivateRoute><LostFoundPage /></PrivateRoute>} />
       <Route path="/pets" element={<PrivateRoute><PetsPage /></PrivateRoute>} />
+
+      {/* New V3.0 Modules */}
+      <Route path="/super-admin" element={<PrivateRoute><ComplexesPage /></PrivateRoute>} />
+      <Route path="/custody" element={<PrivateRoute><CustodyPage /></PrivateRoute>} />
+
+      {/* Fallback */}
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 };
