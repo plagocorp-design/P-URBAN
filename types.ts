@@ -278,6 +278,8 @@ export interface GuestPass {
 // --- NOTIFICATIONS ---
 export interface Notification {
   id: string;
+  complexId: string;
+  userId: string; // Target user
   title: string;
   message: string;
   type: 'info' | 'warning' | 'success' | 'error';
