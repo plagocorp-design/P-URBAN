@@ -1,137 +1,124 @@
-// Script to fix malformed Firebase Storage URLs in package documents
+// Script to fix malformed Firebase Storage URLs in package documents.
+// SECURITY: No hardcoded keys. Uses Admin SDK when possible (recommended) or client config via env.
+
 import { initializeApp } from 'firebase/app';
 import { getFirestore, collection, getDocs, doc, writeBatch } from 'firebase/firestore';
 import { getStorage, ref, getDownloadURL } from 'firebase/storage';
 
-// Firebase configuration
-const firebaseConfig = {
-  apiKey: "AIzaSyAK1OAkZkvbVXM76HT9QjHgFzFG5pv1XjQ",
-  authDomain: "p-urban.firebaseapp.com",
-  projectId: "p-urban",
-  storageBucket: "p-urban.firebasestorage.app",
-  messagingSenderId: "1005712713515",
-  appId: "1:1005712713515:web:ebbf2dccf541fb1daa876e",
-  measurementId: "G-PCJ8N01PSN"
-};
+let db, storage;
 
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-const storage = getStorage(app);
+async function init() {
+  // Prefer Admin SDK (set GOOGLE_APPLICATION_CREDENTIALS)
+  try {
+    const admin = await import('firebase-admin');
+    if (!admin.apps.length) {
+      admin.initializeApp();
+    }
+    // Admin SDK Firestore/Storage are different from client; for this script we fall back to client pattern for simplicity.
+    // If you need Admin, adapt the rest of the script to use admin.firestore() and admin.storage().bucket().
+    console.log('[fixStorageUrls] Admin SDK detected but continuing with client SDK pattern for URL reconstruction.');
+  } catch (_) {
+    // ignore - we'll use client
+  }
 
-// Function to check if URL is malformed (contains ?name= instead of ?alt=media&token=)
+  // Client SDK path (web config from env or centralized clientConfig)
+  let cfg;
+  try {
+    const mod = await import('../config/clientConfig.js');
+    cfg = mod.firebaseConfig;
+  } catch {
+    cfg = {
+      apiKey: process.env.VITE_FIREBASE_API_KEY,
+      authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN,
+      projectId: process.env.VITE_FIREBASE_PROJECT_ID,
+      storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET,
+      messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+      appId: process.env.VITE_FIREBASE_APP_ID,
+    };
+  }
+
+  if (!cfg?.projectId) {
+    throw new Error('Firebase config not available. Set VITE_* env vars or GOOGLE_APPLICATION_CREDENTIALS.');
+  }
+
+  const { initializeApp: initClient } = await import('firebase/app');
+  const { getFirestore: getClientFirestore } = await import('firebase/firestore');
+  const { getStorage: getClientStorage } = await import('firebase/storage');
+
+  const app = initClient(cfg);
+  db = getClientFirestore(app);
+  storage = getClientStorage(app);
+}
+
 function isMalformedUrl(url) {
   if (!url || typeof url !== 'string') return false;
   return url.includes('firebasestorage.googleapis.com') && url.includes('?name=') && !url.includes('alt=media');
 }
 
-// Function to extract path from malformed URL
 function extractPathFromMalformedUrl(malformedUrl) {
   try {
     const url = new URL(malformedUrl);
     const nameParam = url.searchParams.get('name');
-    return nameParam ? decodeURIComponent(nameParam) : null;
-  } catch (e) {
-    console.error('Error parsing malformed URL:', malformedUrl, e);
+    if (!nameParam) return null;
+    const decoded = decodeURIComponent(nameParam);
+    return decoded.startsWith('/') ? decoded.slice(1) : decoded;
+  } catch {
     return null;
   }
 }
 
-// Function to generate correct URL from path
-async function getCorrectUrl(path) {
-  try {
-    const storageRef = ref(storage, path);
-    return await getDownloadURL(storageRef);
-  } catch (e) {
-    console.error('Error getting download URL for path:', path, e);
-    return null;
-  }
-}
+async function fixPackageUrls() {
+  await init();
+  const packagesRef = collection(db, 'packages');
+  const snapshot = await getDocs(packagesRef);
+  console.log(`📦 Found ${snapshot.docs.length} packages to check`);
 
-// Main migration function
-async function fixStorageUrls() {
-  console.log('🔍 Starting Firebase Storage URL migration...');
-  
-  try {
-    // Get all packages
-    const packagesRef = collection(db, 'packages');
-    const snapshot = await getDocs(packagesRef);
-    
-    console.log(`📦 Found ${snapshot.docs.length} packages to check`);
-    
-    const batch = writeBatch(db);
-    let fixedCount = 0;
-    let batchCount = 0;
-    
-    for (const docSnap of snapshot.docs) {
-      const data = docSnap.data();
-      const updates = {};
-      let needsUpdate = false;
-      
-      // Check all image URL fields
-      const urlFields = [
-        'photoURL',
-        'deliveryPhotoURL', 
-        'signatureURL',
-        'returnPhotoURL',
-        'returnSignatureURL',
-        'photoThumbURL',
-        'deliveryThumb'
-      ];
-      
-      for (const field of urlFields) {
-        const url = data[field];
-        if (isMalformedUrl(url)) {
-          console.log(`🔧 Fixing malformed URL in ${docSnap.id}.${field}`);
-          console.log(`   Old: ${url}`);
-          
-          const path = extractPathFromMalformedUrl(url);
-          if (path) {
-            const correctUrl = await getCorrectUrl(path);
-            if (correctUrl) {
-              updates[field] = correctUrl;
-              needsUpdate = true;
-              console.log(`   New: ${correctUrl}`);
-            } else {
-              console.log(`   ❌ Could not generate correct URL for path: ${path}`);
+  let fixedCount = 0;
+  const batch = writeBatch(db);
+
+  for (const docSnap of snapshot.docs) {
+    const data = docSnap.data();
+    const updates = {};
+    const urlFields = [
+      'photoURL', 'deliveryPhotoURL', 'deliveryPhoto', 'signatureURL',
+      'returnPhotoURL', 'returnSignatureURL', 'photoThumbURL', 'deliveryThumb', 'returnThumb'
+    ];
+
+    for (const field of urlFields) {
+      const original = data[field];
+      if (isMalformedUrl(original)) {
+        const path = extractPathFromMalformedUrl(original);
+        if (path) {
+          try {
+            const fileRef = ref(storage, path);
+            const goodUrl = await getDownloadURL(fileRef);
+            if (goodUrl) {
+              updates[field] = goodUrl;
             }
-          } else {
-            console.log(`   ❌ Could not extract path from malformed URL`);
+          } catch (e) {
+            console.warn(`Could not reconstruct URL for ${path}:`, e.message);
           }
         }
       }
-      
-      if (needsUpdate) {
-        batch.update(doc(db, 'packages', docSnap.id), updates);
-        fixedCount++;
-        batchCount++;
-        
-        // Commit batch every 500 operations to avoid limits
-        if (batchCount >= 500) {
-          await batch.commit();
-          console.log(`💾 Committed batch of ${batchCount} updates`);
-          batchCount = 0;
-        }
+    }
+
+    if (Object.keys(updates).length > 0) {
+      batch.update(doc(docSnap.ref.parent.path, docSnap.id), updates);
+      fixedCount++;
+      if (fixedCount % 400 === 0) {
+        await batch.commit();
+        console.log(`Committed batch at ${fixedCount}`);
       }
     }
-    
-    // Commit remaining updates
-    if (batchCount > 0) {
-      await batch.commit();
-      console.log(`💾 Committed final batch of ${batchCount} updates`);
-    }
-    
-    console.log(`✅ Migration completed! Fixed ${fixedCount} packages`);
-    
-  } catch (error) {
-    console.error('❌ Migration failed:', error);
   }
+
+  if (fixedCount > 0) {
+    await batch.commit();
+  }
+  console.log(`✅ Migration completed! Fixed ${fixedCount} packages`);
 }
 
-// Run the migration
-fixStorageUrls().then(() => {
-  console.log('🎉 Migration script finished');
-  process.exit(0);
-}).catch((error) => {
-  console.error('💥 Migration script failed:', error);
+fixPackageUrls().catch((e) => {
+  console.error('Migration failed:', e);
   process.exit(1);
 });

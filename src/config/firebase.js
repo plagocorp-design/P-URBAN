@@ -1,20 +1,15 @@
-// Firebase configuration and initialization for P-Urban
+// Firebase initialization (browser).
+// Configuration is centralized in ./clientConfig.js — do not put keys directly here.
 import { initializeApp, getApps, getApp, deleteApp } from 'firebase/app';
 import { getAuth, setPersistence, inMemoryPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getFirestore, initializeFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { getAnalytics } from 'firebase/analytics';
 
-// Firebase configuration
-const firebaseConfig = {
-  apiKey: "AIzaSyAK1OAkZkvbVXM76HT9QjHgFzFG5pv1XjQ",
-  authDomain: "p-urban.firebaseapp.com",
-  projectId: "p-urban",
-  storageBucket: "p-urban.appspot.com",
-  messagingSenderId: "1005712713515",
-  appId: "1:1005712713515:web:ebbf2dccf541fb1daa876e",
-  measurementId: "G-PCJ8N01PSN"
-};
+import { firebaseConfig } from './clientConfig';
+
+// Re-export for convenience in other modules
+export { firebaseConfig };
 
 // Initialize Firebase (prevent duplicate app on HMR)
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -115,4 +110,3 @@ try {
 
 export { analytics };
 export default app;
-export { firebaseConfig };

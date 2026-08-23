@@ -13,8 +13,9 @@ import {
 import { CheckCircle, Error, Email } from '@mui/icons-material';
 import { doc, updateDoc, getDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
-const SITE_KEY = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
-// Usamos reCAPTCHA Enterprise cargado vía script en index.html
+import { executeRecaptcha, getRecaptchaSiteKey } from '../utils/recaptcha';
+
+// We load reCAPTCHA Enterprise dynamically (no reliance on raw script src interpolation in index.html)
 
 function Unsubscribe() {
   const [searchParams] = useSearchParams();

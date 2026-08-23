@@ -353,8 +353,14 @@ app.get('/api/public/brand/:slug', async (req, res) => {
 });
 
 // Helper: verificar reCAPTCHA Enterprise (API key o ADC)
+// SECURITY: Never hardcode site keys. Use functions config or env.
 async function verifyRecaptchaEnterprise(token: string, action: string): Promise<{ ok: boolean; valid: boolean; score: number; reasons: any[]; tokenProperties: any; }> {
-  const siteKey = '6LeNeBMsAAAAAP5YJorzkY7zVfDZ0H1a6kBiuL5R';
+  // Prefer Firebase Functions config: firebase functions:config:set recaptcha.site_key="..."
+  // Fallback to env var RECAPTCHA_SITE_KEY
+  const siteKey = (functions.config().recaptcha?.site_key as string) || process.env.RECAPTCHA_SITE_KEY || '';
+  if (!siteKey) {
+    console.error('reCAPTCHA site key is not configured (recaptcha.site_key or RECAPTCHA_SITE_KEY)');
+  }
   const projectId = process.env.GCLOUD_PROJECT || 'p-urban';
   const requestBody: any = {
     event: {
@@ -451,7 +457,11 @@ app.post('/api/recaptcha/verify', async (req, res) => {
       return;
     }
 
-    const siteKey = '6LeNeBMsAAAAAP5YJorzkY7zVfDZ0H1a6kBiuL5R';
+    // SECURITY: site key must come from config/env, not hardcoded
+    const siteKey = (functions.config().recaptcha?.site_key as string) || process.env.RECAPTCHA_SITE_KEY || '';
+    if (!siteKey) {
+      console.error('reCAPTCHA site key missing for /api/recaptcha/verify');
+    }
     const projectId = process.env.GCLOUD_PROJECT || 'p-urban';
     const requestBody = {
       event: {
