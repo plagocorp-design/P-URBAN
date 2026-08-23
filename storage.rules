@@ -1,0 +1,64 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() { return request.auth != null; }
+    function userDoc() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid));
+    }
+    function userData() { return isSignedIn() ? userDoc().data : null; }
+    function userRole() { return isSignedIn() ? userData().role : null; }
+    function userComplexId() { return isSignedIn() ? userData().complexId : null; }
+    function isAdmin() { return isSignedIn() && userRole() == 'admin'; }
+    function isSuperAdmin() { return isSignedIn() && userRole() == 'superadmin'; }
+    function isInstructor() { return isSignedIn() && userRole() == 'instructor'; }
+    function isPortero() { return isSignedIn() && userRole() == 'portero'; }
+    function sameComplex(cid) { return isSignedIn() && userComplexId() == cid; }
+
+    function packageDoc(packageId) {
+      return firestore.get(/databases/(default)/documents/packages/$(packageId));
+    }
+    function zoneDoc(zoneId) {
+      return firestore.get(/databases/(default)/documents/zones/$(zoneId));
+    }
+    function newsDoc(newsId) {
+      return firestore.get(/databases/(default)/documents/news/$(newsId));
+    }
+
+    // Packages assets: restrict by complex and role (admin/portero write)
+    match /packages/{packageId}/{allPaths=**} {
+      allow read: if isSignedIn() && sameComplex(packageDoc(packageId).data.complexId);
+      allow write: if isSignedIn() && sameComplex(packageDoc(packageId).data.complexId) && (isAdmin() || isPortero() || isSuperAdmin());
+    }
+
+    // Zones assets: restrict by complex and role (admin/instructor write)
+    match /zones/{zoneId}/{allPaths=**} {
+      allow read: if isSignedIn() && sameComplex(zoneDoc(zoneId).data.complexId);
+      allow write: if isSignedIn() && sameComplex(zoneDoc(zoneId).data.complexId) && (isAdmin() || isInstructor() || isSuperAdmin());
+    }
+
+    // Parking images: path carries complexId; allow write for admin/portero
+    // Path used by PorteroParking: parking/<complexId>/<entryId>/entry.jpg
+    match /parking/{complexId}/{entryId}/{allPaths=**} {
+      allow read: if isSignedIn() && sameComplex(complexId);
+      allow write: if isSignedIn() && sameComplex(complexId) && (isAdmin() || isPortero() || isSuperAdmin());
+    }
+
+    // News assets: restrict by complex; write only admin/superadmin
+    match /news/{newsId}/{allPaths=**} {
+      allow read: if isSignedIn() && sameComplex(newsDoc(newsId).data.complexId);
+      allow write: if isSignedIn() && sameComplex(newsDoc(newsId).data.complexId) && (isAdmin() || isSuperAdmin());
+    }
+
+    // Profile images: only owner can write; signed-in can read
+    match /profiles/{userId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Default deny for any other paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

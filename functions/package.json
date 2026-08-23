@@ -1,0 +1,34 @@
+{
+  "name": "p-urban-functions",
+  "description": "Cloud Functions for P-Urban email processing",
+  "scripts": {
+    "build": "tsc",
+    "build:watch": "tsc --watch",
+    "serve": "npm run build && firebase emulators:start --only functions",
+    "shell": "npm run build && firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "20"
+  },
+  "main": "lib/index.js",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "firebase-admin": "^12.0.0",
+    "firebase-functions": "^4.8.0",
+    "googleapis": "^131.0.0",
+    "nodemailer": "^6.9.8",
+    "p-urban": "file:.."
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.13",
+    "@types/express": "^4.17.17",
+    "@types/node": "^18.0.0",
+    "@types/nodemailer": "^6.4.14",
+    "typescript": "^4.9.0"
+  },
+  "private": true
+}

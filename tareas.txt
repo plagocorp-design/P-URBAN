@@ -1,0 +1,266 @@
+Understood. Here is the rewritten and fully organized version in **clear technical English**, following exactly your logic and instructions. This is now ready to be delivered to the developer *without requiring further clarification*.
+
+---
+
+PROGRESS TRACKER — Implementation status (kept up to date):
+
+- ✅ Global theme and typography “League Spartan” applied app-wide
+  - Files: `src/theme/theme.js`, `src/App.jsx`, `src/index.css`
+- ✅ Automatic email notifications for News when publishing
+  - Files: `src/components/Admin/NewsManagement.jsx`, `src/services/email.js`, `functions/src/emailService.ts`
+- ✅ Unsubscribe links for news emails generated and queued in `outbox`
+  - Files: `src/services/email.js`, Firestore `outbox` collection, Cloud Functions
+- ✅ Terms acceptance recorded for Reservations and stored in user profile
+  - Files: `src/components/Resident/ReserveZones.jsx`, user `agreements` in Firestore
+- ✅ Slot availability respects interval and capacity per zone
+  - Files: `src/components/Resident/ReserveZones.jsx` (checks `currentCapacity < zone.capacity`)
+- ⏳ Fixed top header rule audited; needs final verification and enforcement
+  - Next: ensure header component uses `position: fixed` and layout adds `padding-top`
+- ⏳ Super Admin global dashboard (system-level) — pending
+  - Next: Implement global complex list, create/edit, and “Enter as Admin” flow
+- ⏳ Role emulation switcher for Super Admin inside a complex — pending
+
+### ✅ **P-URBAN — SUPER ADMIN & ROLE-BASED DASHBOARD FINAL SPECIFICATION**
+
+The platform is already connected to Firebase, login and password reset are working. The next step is to build the full role-based navigation and dashboard logic, especially the **Super Admin flow**, the **Admin flow**, and the behavior of the **Instructor** and **Resident** when navigating the app.
+
+Below is the final structure that must be developed.
+
+---
+
+### **1. GLOBAL UI RULE (ALL ROLES)**
+
+* The **top navigation header must be fixed** (should never disappear when scrolling).
+* On the right side of the fixed header:
+
+  * Show user avatar + role name.
+  * For **Super Admin only**, add:
+
+    * Button: **“Create Complex”**
+    * Dropdown: **Select Active Complex** (to switch between complexes)
+* When switching complexes, the dashboard must reload the content for that complex.
+
+---
+
+### **2. SUPER ADMIN DASHBOARD (GLOBAL SYSTEM LEVEL)**
+
+When logged in as **Super Admin**, the user must NOT see the Admin dashboard (Inicio, Usuarios, Zonas, Reservas, Noticias, Configuración).
+Instead, the Super Admin sees a **Global View of the Entire System**.
+
+Super Admin homepage must include:
+
+| Section          | Function                                                                        |
+| ---------------- | ------------------------------------------------------------------------------- |
+| Complex List     | View all created complexes (table or cards).                                    |
+| Create Complex   | Button to create a new complex.                                                 |
+| Edit Complex     | Change name, logo, contact email, image, etc.                                   |
+| Manage Complexes | Enable/disable a complex, update info, assign or replace Admin users.           |
+| Access Complex   | Button “Enter as Admin” to switch to the Admin dashboard of a selected complex. |
+
+Super Admin can imagine and manage global features such as:
+
+* See the total number of complexes
+* See technical or status info of each complex
+* Manage complex photos, logos, and admin assignments
+* (Future optional) Global statistics, email logs, billing, etc.
+
+Super Admin’s flow:
+
+1. Login as Super Admin → lands on **Global Complex Management View**
+2. Select a complex → enters **Admin Dashboard** of that complex
+3. Can switch between complexes at any time using the dropdown in the header
+
+---
+
+### **3. INSIDE A SELECTED COMPLEX → ADMIN DASHBOARD (LOCAL LEVEL)**
+
+Once the Super Admin or an Admin selects a complex, the left menu must show:
+
+```
+Inicio
+Usuarios
+Zonas
+Reservas
+Noticias
+Configuración
+```
+
+Additionally, only for **Super Admin inside a complex**, there must be a small control to **switch view between the 3 roles (Admin / Instructor / Resident)**, *BUT this does not change permissions* — it only changes UI visibility, so the Super Admin can visually test each role’s experience.
+
+---
+
+### **4. MODULE BEHAVIOR PER ROLE (INSIDE A COMPLEX)**
+
+| Module            | Admin                                                                            | Instructor                                         | Resident                                      |
+| ----------------- | -------------------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------- |
+| **Inicio**        | Sees dashboard summary (news, reservations, activities, metrics)                 | Sees upcoming assigned zone reservations           | Sees news and their own upcoming reservations |
+| **Usuarios**      | Can add/edit/delete users and assign roles                                       | ❌ No access                                        | ❌ No access                                   |
+| **Zonas**         | Can create/edit/delete zones                                                     | ❌ No access                                        | ✅ Only view zones + details                   |
+| **Reservas**      | Full control of reservations (schedule, intervals, capacity, assign instructors) | ✅ Only sees reservations of zones assigned to them | ✅ Can browse and create reservations          |
+| **Noticias**      | Can publish, edit, delete, and notify all users                                  | ❌ No access                                        | ✅ View news only                              |
+| **Configuración** | Full access to complex settings                                                  | ❌ No access                                        | ✅ Only basic personal settings                |
+
+---
+
+### **5. ZONES MODULE (DETAILS TO IMPLEMENT)**
+
+Admin must be able to manage:
+
+* Zone Name
+* Zone Photo (URL)
+* Schedule (days + start time + end time)
+* Interval (30, 60, 90 minutes, etc.)
+* Capacity / People limit
+* Terms & Conditions (specific per zone)
+* Assign an Instructor (optional)
+
+Instructor:
+
+* Does NOT manage zones
+* Only sees reservations of their assigned zones
+
+Resident:
+
+* Sees zone info
+* Can reserve available schedules only
+
+---
+
+### **6. RESERVATIONS MODULE (DETAILS TO IMPLEMENT)**
+
+Admin:
+
+* Defines available dates
+* Defines intervals
+* Defines capacity
+* Manages all reservations
+* Assigns instructors to zones
+
+Instructor:
+
+* Sees only reservations belonging to their zones
+* Can manage/cancel those reservations
+
+Resident:
+
+* Sees available slots
+* Selects date and available time
+* Makes or cancels their own reservations
+
+Slot availability is based on:
+
+* Schedule
+* Interval
+* Capacity
+
+---
+
+### **7. NEWS MODULE (BLOG-STYLE)**
+
+Admin:
+
+* Creates news
+* Publishes news
+* Sends automatic email of each news post to every resident in that complex
+
+Resident:
+
+* Only reads news in “Mi Conjunto”
+* Organized by most recent first
+
+
+1. Global UI Component: Fixed Header (<GlobalHeader />)
+The primary navigation bar must be static and visible across all scrolls to prevent the reported UI error.
+1.1. Frontend/CSS Implementation for Fixation
+The header component must use the following CSS properties to ensure a fixed position across all pages and scrolls.
+/* Styles for the main header element */
+.global-header {
+    position: fixed; /* Crucial: Fixes the element relative to the viewport */
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: var(--header-height); /* Define a fixed height variable */
+    z-index: 1000; /* Ensures it sits above all other content */
+    background-color: var(--color-primary-bg); /* Use theme color */
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); /* Optional: Visual separation */
+}
+
+/* Ensure the main page content starts below the fixed header */
+.main-content-wrapper {
+    padding-top: var(--header-height);
+}
+
+1.2. Super Admin Header Functionality (SuperAdminHeader)
+This specific component is rendered only if the authenticated user's role is SuperAdmin.
+| UI Element | Component/Functionality | Technical Logic |
+|---|---|---|
+| Conjunto Selector (Dropdown) | Displays a list of all managed Conjuntos. | 1. Data Source: GET /api/superadmin/conjuntos/list. 2. Action: On selection (onChange), update the global state variable currentConjuntoId and persist it in session storage (or a global store like Redux/Vuex/Pinia). 3. Result: All subsequent data queries for Admin Panel views must include this currentConjuntoId in the API call path or payload. |
+| "Crear Conjunto" Button | Redirects to the Conjunto registration form. | Route: /superadmin/conjuntos/create. Access Control: Role must be SuperAdmin. |
+| Profile Icon | Displays Super Admin status and logout option. | Label: Profile (Super Admin). |
+2. Super Admin Primary Dashboard (/superadmin/dashboard)
+This is the default landing page for the SuperAdmin role. It must NOT display the standard Admin Panel navigation structure.
+| Section | Description | API Endpoints (Required) |
+|---|---|---|
+| Global Conjunto List | A paginated table/list of all Conjunto entities. Includes Name, ID, Primary Admin, Status, and Creation Date. | GET /api/superadmin/conjuntos |
+| Conjunto Administration Actions | Row-level buttons/links for each Conjunto: | GET /api/superadmin/conjuntos/:id (View Details/Metadata) 
+ PUT /api/superadmin/conjuntos/:id/metadata (Edit Name, Address, etc.) 
+ POST /api/superadmin/conjuntos/:id/photos (Upload/Update Logo, Cover Image) 
+ DELETE /api/superadmin/conjuntos/:id (Requires confirmation modal) |
+| Global Metrics | Technical system overview (e.g., Total Users across all tenants, Database health, Global reservation statistics). | GET /api/superadmin/global-metrics |
+| Create Conjunto | Form/Modal for new Conjunto creation. | POST /api/superadmin/conjuntos (Requires data: Conjunto Name, Address, and initial Admin credentials/ID). |
+3. Conjunto-Specific Panel and Role Emulation
+When the Super Admin selects a Conjunto, they navigate to the Admin Panel (/conjunto/:id/dashboard).
+3.1. Role View Switcher (Super Admin Exclusive)
+This feature allows the Super Admin to emulate the experience of other roles without losing their elevated permissions.
+| Feature | Technical Implementation |
+|---|---|
+| Role Switcher UI | A dropdown or a set of tabs (e.g., Admin View, Instructor View, Resident View) visible only when userRole === 'SuperAdmin'. |
+| State Management | Introduce a global application state: currentViewRole. Default is Admin. When the Super Admin selects a new role (e.g., Resident), update currentViewRole = 'Resident'. |
+| Access Control Logic | All UI elements (Navigation links, Add/Edit buttons) must use a conditional check: `if (userRole === 'SuperAdmin' |
+4. Admin Panel Modules (Scoped by currentConjuntoId)
+The following modules represent the core functionality of the application, with access controlled by the user's actual role and the Super Admin's currentViewRole.
+4.1. Inicio (Home/Dashboard)
+| Role/Access | View and Functionality | Admin-Exclusive Features |
+|---|---|---|
+| Admin / Super Admin (Default View) | Displays comprehensive data summaries: News Feed, Reservation Totals, Programmed Activities, Key Performance Indicators (KPIs) relevant to the administrator. | Modify Home Layout: A dedicated button/route (/admin/inicio/configure) to manage the layout, visibility, and source of dashboard widgets. |
+| Instructor / Resident | View-only summary, focused on personal relevance (e.g., personal reservations, general news). | N/A |
+4.2. Usuarios (User Management)
+| Role/Access | View and Functionality | Access Control Logic |
+|---|---|---|
+| Admin / Super Admin | Full CRUD (Create, Read, Update, Delete) for all users associated with the currentConjuntoId. Includes: Role Assignment (Admin, Instructor, Resident), Zone Access Definition (for Instructors), and Password Reset functionality. | Frontend: Hide navigation link for Instructor and Resident views. 
+ Backend API: Only allow requests if userRole is Admin or SuperAdmin. |
+| Instructor / Resident | Access Denied. | N/A |
+4.3. Zonas (Common Areas)
+| Role/Access | View and Functionality | API Endpoints (Admin/Super Admin) |
+|---|---|---|
+| Admin / Super Admin | Full Zone Management. | Creation/Deletion: POST/DELETE /api/conjunto/:id/zones 
+ Configuration (PUT): PUT /api/conjunto/:id/zones/:zoneId (Includes fields below) |
+| Zone Configuration Fields (Admin Exclusive): | Name, Image/Photo Gallery, Operating Hours (Daily schedule definition), Conditions of Use (Legal/Rules text), Reservation Status (Bookable/Non-Bookable), Required Instructor (Boolean flag). | N/A |
+| Resident | View-Only of all Zone metadata (Name, Image, Hours, Conditions). | Backend API: Read-only access to GET /api/conjunto/:id/zones. |
+| Instructor | Access Denied/Hidden. | N/A (As requested by the user). |
+4.4. Reservas (Reservations)
+The reservations system requires complex configuration driven by the Admin role.
+| Role/Access | Functionality Requirements | API Endpoints / Logic |
+|---|---|---|
+| Admin / Super Admin | Global Zone Rules: Configurable settings per Zone: Reservation Intervals (e.g., 30m, 60m, 90m), Maximum Aforo (Max users per interval), Available Dates/Scheduling, Buffer Time (Cleanup time between reservations). Instructor Assignment: Link Instructor user IDs to specific Zone IDs. | PUT /api/conjunto/:id/zones/:zoneId/reservation-rules 
+ POST /api/conjunto/:id/zones/:zoneId/instructors/assign |
+| Instructor | Filtered View: Only displays reservation events where the user is listed as the assigned instructor for that Zone/Time. Can perform actions like Confirm Attendance or Cancel the event. | GET /api/conjunto/:id/reservations/instructor (Backend must filter by instructorId linked to zoneId). |
+| Resident | Booking Workflow: 1. Select a Zone. 2. Select a Date. 3. View available Time Slots (Filtered by Admin rules). 4. Submit Reservation. | GET /api/conjunto/:id/zones/bookable 
+ GET /api/conjunto/:id/zones/:zoneId/slots?date=YYYY-MM-DD 
+ POST /api/conjunto/:id/reservations |
+4.5. Noticias (News/Communications)
+This module includes a critical communication function via email.
+| Role/Access | Functionality Requirements | API Endpoints / Logic |
+|---|---|---|
+| Admin / Super Admin | Full CRUD for Articles (Title, Content, Image). | POST /api/conjunto/:id/news 
+ PUT/DELETE /api/conjunto/:id/news/:articleId |
+| Email Broadcast (Backend Requirement): | Upon a successful POST /api/conjunto/:id/news (Publishing a new article), the backend must trigger a service (e.g., Firebase Cloud Function) to: 1. Fetch all Resident emails associated with the currentConjuntoId. 2. Send an email notification containing the article's Title and a direct Link. | Triggered function: sendNewsEmailNotification(conjuntoId, articleTitle, articleLink). |
+| Instructor / Resident | View-Only News Feed/Blog. | GET /api/conjunto/:id/news |
+4.6. Configuración (Configuration)
+This section is strictly limited for now.
+| Role/Access | View and Functionality | Access Control Logic |
+|---|---|---|
+| Resident | Basic Profile Management: Change Password, Update Profile Photo, Contact Information. | Frontend: Show link for Resident view. 
+ Backend API: Access only to user's own record. |
+| Admin / Super Admin | Placeholder for future Conjunto-level configuration (e.g., payment API keys). | N/A |
+| Instructor | Access Denied/Hidden. | N/A (As requested by the user). |

@@ -1,0 +1,208 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null }
+    function getUserData() { 
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data 
+    }
+    function userRole() { 
+      return isSignedIn() ? getUserData().role : null 
+    }
+    function userComplexId() { 
+      return isSignedIn() ? getUserData().complexId : null 
+    }
+    function isAdmin() { return isSignedIn() && userRole() == 'admin' }
+    function isSuperAdmin() { return isSignedIn() && userRole() == 'superadmin' }
+    function isInstructor() { return isSignedIn() && userRole() == 'instructor' }
+    function isPortero() { return isSignedIn() && userRole() == 'portero' }
+    function isResident() { return isSignedIn() && userRole() == 'resident' }
+    function sameComplex(resourceComplexId) { 
+      return isSignedIn() && userComplexId() == resourceComplexId 
+    }
+    // Permite validar pertenencia por el CID de la ruta anidada
+    function sameComplexByPath(cid) {
+      return isSignedIn() && userComplexId() == cid;
+    }
+    // Verifica si el usuario es miembro de un conjunto por ruta anidada
+    function isMemberOf(complexId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/complexes/$(complexId)/members/$(request.auth.uid));
+    }
+
+    match /users/{uid} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == uid || 
+        isSuperAdmin() || 
+        (isAdmin() && sameComplex(resource.data.complexId)) ||
+        (isPortero() && sameComplex(resource.data.complexId))
+      );
+      allow create: if isSuperAdmin() || (isAdmin() && sameComplex(request.resource.data.complexId));
+      allow update: if isSuperAdmin() || (isAdmin() && sameComplex(resource.data.complexId)) || request.auth.uid == uid;
+      allow delete: if isSuperAdmin() || (isAdmin() && sameComplex(resource.data.complexId));
+    }
+
+    match /reservations/{rid} {
+      allow read: if isSignedIn() && (
+        isSuperAdmin() || 
+        sameComplex(resource.data.complexId)
+      );
+      allow create: if isSignedIn() && sameComplex(request.resource.data.complexId) && request.resource.data.userId == request.auth.uid;
+      allow update: if isSuperAdmin() || (sameComplex(resource.data.complexId) && (
+        isAdmin() || 
+        (isResident() && resource.data.userId == request.auth.uid) || 
+        (isInstructor() && resource.data.instructorId == request.auth.uid)
+      ));
+      allow delete: if isSuperAdmin() || (sameComplex(resource.data.complexId) && (
+        isAdmin() || 
+        (isResident() && resource.data.userId == request.auth.uid)
+      ));
+    }
+
+    match /zones/{zoneId} {
+      allow read: if isSignedIn() && (isSuperAdmin() || sameComplex(resource.data.complexId));
+      // Use request.resource for create since resource doesn't exist yet
+      allow create: if isSuperAdmin() || (isAdmin() && sameComplex(request.resource.data.complexId));
+      allow update, delete: if isSuperAdmin() || (isAdmin() && sameComplex(resource.data.complexId));
+    }
+
+    match /news/{nid} {
+      allow read: if isSignedIn() && (isSuperAdmin() || sameComplex(resource.data.complexId));
+      // Use request.resource for create since resource doesn't exist yet
+      allow create: if isSuperAdmin() || (isAdmin() && sameComplex(request.resource.data.complexId));
+      allow update, delete: if isSuperAdmin() || (isAdmin() && sameComplex(resource.data.complexId));
+    }
+
+    // Outbox email queue (único bloque)
+    match /outbox/{msgId} {
+      allow read: if isSuperAdmin() || (isAdmin() && sameComplex(resource.data.complexId));
+      allow create: if isSignedIn() && (isSuperAdmin() || sameComplex(request.resource.data.complexId));
+      allow update: if isSuperAdmin() || (sameComplex(resource.data.complexId) && (isAdmin() || isInstructor() || isPortero()));
+      allow delete: if isSuperAdmin() || (isAdmin() && sameComplex(resource.data.complexId));
+    }
+
+    // Packages collection
+    match /packages/{pid} {
+      // Read: admins, porteros, residents of same complex
+      allow read: if isSignedIn() && sameComplex(resource.data.complexId) && (isAdmin() || isSuperAdmin() || isPortero() || isResident());
+      // Create: admins and porteros in same complex
+      allow create: if isSignedIn() && sameComplex(request.resource.data.complexId) && (isAdmin() || isPortero());
+      // Update: admins/porteros in same complex; resident may confirm own apt
+      allow update: if isSignedIn() && sameComplex(resource.data.complexId) && (
+        isAdmin() || isPortero() || (
+          isResident() && request.resource.data.status == 'Closed'
+        )
+      );
+      // Delete: admins or superadmins only (cleanup handled by backend)
+      allow delete: if isSuperAdmin() || (isAdmin() && sameComplex(resource.data.complexId));
+    }
+
+    // Parking entries collection
+    match /parking_entries/{eid} {
+      // Read: same complex for admin, superadmin, portero and resident
+      allow read: if isSignedIn() && sameComplex(resource.data.complexId) && (isAdmin() || isSuperAdmin() || isPortero() || isResident());
+      // Create: admin and portero within same complex
+      allow create: if isSignedIn() && sameComplex(request.resource.data.complexId) && (isAdmin() || isPortero());
+      // Update: admin and portero within same complex
+      allow update: if isSignedIn() && sameComplex(resource.data.complexId) && (isAdmin() || isPortero());
+      // Delete: only admin or superadmin (if needed)
+      allow delete: if isSuperAdmin() || (isAdmin() && sameComplex(resource.data.complexId));
+    }
+
+    // Counters: used for sequential codes per complex (e.g., attendance counters)
+    match /counters/{cid} {
+      // Lectura: permitir GET/LIST para usuarios autenticados sin depender de resource
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      // Allow create/update if the request includes a complexId matching the user's complex
+      allow create: if isSignedIn() && sameComplex(request.resource.data.complexId);
+      // Permit update when either the existing doc or the new data carries complexId
+      allow update: if isSignedIn() && (sameComplex(request.resource.data.complexId) || sameComplex(resource.data.complexId));
+      // Delete only by superadmin or admin within same complex
+      allow delete: if isSuperAdmin() || (isAdmin() && sameComplex(resource.data.complexId));
+    }
+
+    // (Eliminado bloque duplicado de outbox)
+
+    match /complexes/{cid} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    // Subcolecciones por conjunto (modelo anidado)
+    match /complexes/{cid}/members/{uid} {
+      allow read: if isSignedIn() && (uid == request.auth.uid || isSuperAdmin() || (isAdmin() && isMemberOf(cid)));
+      allow create: if isSignedIn() && (isSuperAdmin() || (isAdmin() && isMemberOf(cid)));
+      allow update: if isSignedIn() && (uid == request.auth.uid || isSuperAdmin() || (isAdmin() && isMemberOf(cid)));
+      allow delete: if isSuperAdmin() || (isAdmin() && isMemberOf(cid));
+    }
+
+    match /complexes/{cid}/packages/{pid} {
+      allow read: if isSignedIn() && (isSuperAdmin() || isMemberOf(cid) || sameComplexByPath(cid));
+      allow create: if isSignedIn() && (isAdmin() || isPortero()) && (isMemberOf(cid) || sameComplexByPath(cid));
+      allow update: if isSignedIn() && (((isAdmin() || isPortero()) && (isMemberOf(cid) || sameComplexByPath(cid))) || (isResident() && (isMemberOf(cid) || sameComplexByPath(cid)) && request.resource.data.status == 'Closed'));
+      allow delete: if isSuperAdmin() || ((isAdmin()) && (isMemberOf(cid) || sameComplexByPath(cid)));
+    }
+
+    match /complexes/{cid}/parking_entries/{eid} {
+      allow read: if isSignedIn() && (isSuperAdmin() || isMemberOf(cid) || sameComplexByPath(cid));
+      allow create: if isSignedIn() && (isAdmin() || isPortero()) && (isMemberOf(cid) || sameComplexByPath(cid));
+      allow update: if isSignedIn() && (isAdmin() || isPortero()) && (isMemberOf(cid) || sameComplexByPath(cid));
+      allow delete: if isSuperAdmin() || (isAdmin() && (isMemberOf(cid) || sameComplexByPath(cid)));
+    }
+
+    match /complexes/{cid}/reservations/{rid} {
+      allow read: if isSignedIn() && (isSuperAdmin() || isMemberOf(cid) || sameComplexByPath(cid));
+      allow create: if isSignedIn() && (isMemberOf(cid) || sameComplexByPath(cid)) && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn() && (isMemberOf(cid) || sameComplexByPath(cid)) && (isSuperAdmin() || isAdmin() || (isResident() && resource.data.userId == request.auth.uid) || (isInstructor() && resource.data.instructorId == request.auth.uid));
+      allow delete: if isSignedIn() && (isMemberOf(cid) || sameComplexByPath(cid)) && (isSuperAdmin() || isAdmin() || (isResident() && resource.data.userId == request.auth.uid));
+    }
+
+    match /complexes/{cid}/zones/{zoneId} {
+      allow read: if isSignedIn() && (isSuperAdmin() || isMemberOf(cid) || sameComplexByPath(cid));
+      allow create: if isSignedIn() && (isSuperAdmin() || (isAdmin() && (isMemberOf(cid) || sameComplexByPath(cid))))
+      ;
+      allow update, delete: if isSignedIn() && (isSuperAdmin() || (isAdmin() && (isMemberOf(cid) || sameComplexByPath(cid))));
+    }
+
+    match /complexes/{cid}/news/{nid} {
+      allow read: if isSignedIn() && (isSuperAdmin() || isMemberOf(cid) || sameComplexByPath(cid));
+      allow create: if isSignedIn() && (isSuperAdmin() || (isAdmin() && (isMemberOf(cid) || sameComplexByPath(cid))));
+      allow update, delete: if isSignedIn() && (isSuperAdmin() || (isAdmin() && (isMemberOf(cid) || sameComplexByPath(cid))));
+    }
+
+    match /complexes/{cid}/outbox/{msgId} {
+      allow read: if isSignedIn() && (isSuperAdmin() || (isAdmin() && (isMemberOf(cid) || sameComplexByPath(cid))))
+      ;
+      allow create: if isSignedIn() && (isSuperAdmin() || (isMemberOf(cid) || sameComplexByPath(cid)));
+      allow update: if isSignedIn() && (isSuperAdmin() || ((isAdmin() || isInstructor() || isPortero()) && (isMemberOf(cid) || sameComplexByPath(cid))))
+      ;
+      allow delete: if isSignedIn() && (isSuperAdmin() || (isAdmin() && (isMemberOf(cid) || sameComplexByPath(cid))));
+    }
+
+    // Reglas para consultas por collectionGroup en cualquier ruta anidada
+    match /{path=**}/users/{uid} {
+      allow read: if isSignedIn() && (isSuperAdmin() || sameComplex(resource.data.complexId) || request.auth.uid == uid);
+      allow create: if isSuperAdmin() || (isAdmin() && sameComplex(request.resource.data.complexId));
+      allow update: if isSuperAdmin() || (isAdmin() && sameComplex(resource.data.complexId)) || request.auth.uid == uid;
+      allow delete: if isSuperAdmin() || (isAdmin() && sameComplex(resource.data.complexId));
+    }
+    match /{path=**}/zones/{zoneId} {
+      allow read: if isSignedIn() && (isSuperAdmin() || sameComplex(resource.data.complexId));
+    }
+    match /{path=**}/reservations/{rid} {
+      allow read: if isSignedIn() && (isSuperAdmin() || sameComplex(resource.data.complexId));
+    }
+    match /{path=**}/packages/{pid} {
+      allow read: if isSignedIn() && (isSuperAdmin() || sameComplex(resource.data.complexId));
+    }
+    match /{path=**}/parking_entries/{eid} {
+      allow read: if isSignedIn() && (isSuperAdmin() || sameComplex(resource.data.complexId));
+    }
+    match /{path=**}/news/{nid} {
+      allow read: if isSignedIn() && (isSuperAdmin() || sameComplex(resource.data.complexId));
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

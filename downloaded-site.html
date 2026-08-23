@@ -1,0 +1,112 @@
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#DF0D0F" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="P-Urban" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/P-Urban-Fondo-Blanco.svg" />
+    <title>P-Urban | Gestión de Conjuntos</title>
+    <link rel="icon" type="image/svg+xml" href="/P-Urban-Fondo-Blanco.svg" />
+    
+    <!-- Jitsi Meet -->
+    <script src="https://meet.jit.si/external_api.js"></script>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: {
+                red: '#DF0D0F', // El Rojo Corporativo
+                black: '#000000',
+                dark: '#111111',
+                gray: '#F5F5F5'
+              }
+            },
+            fontFamily: {
+              sans: ['League Spartan', 'sans-serif'],
+            }
+          }
+        }
+      }
+    </script>
+    
+    <!-- Fuentes -->
+    <link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+      body {
+        font-family: 'League Spartan', sans-serif;
+      }
+
+      /* --- PERSONALIZACIÓN GLOBAL DEL SCROLLBAR --- */
+      ::-webkit-scrollbar { width: 6px; height: 6px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background-color: #666; border-radius: 20px; }
+      ::-webkit-scrollbar-thumb:hover { background-color: #999; }
+      * { scrollbar-width: thin; scrollbar-color: #666 transparent; }
+      
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+      @media print {
+        @page { margin: 0; size: 80mm auto; }
+        body * { visibility: hidden; }
+        #thermal-receipt, #thermal-receipt * { visibility: visible; }
+        #thermal-receipt {
+          position: absolute; left: 0; top: 0; width: 100%;
+          max-width: 80mm; color: black; background: white;
+          font-family: 'Courier New', monospace; font-size: 12px;
+          line-height: 1.2; padding: 5px;
+        }
+        .no-print { display: none !important; }
+      }
+    </style>
+
+  <script type="importmap">
+{
+  "imports": {
+    "react/": "https://esm.sh/react@^19.2.3/",
+    "react": "https://esm.sh/react@^19.2.3",
+    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
+    "lucide-react": "https://esm.sh/lucide-react@^0.561.0",
+    "@google/genai": "https://esm.sh/@google/genai@^1.33.0",
+    "firebase/": "https://esm.sh/firebase@^12.6.0/",
+    "jspdf": "https://esm.sh/jspdf@^3.0.4",
+    "react-router-dom": "https://esm.sh/react-router-dom@^7.10.1",
+    "tesseract.js": "https://esm.sh/tesseract.js@^6.0.1",
+    "@vitejs/plugin-react": "https://esm.sh/@vitejs/plugin-react@^5.1.2",
+    "vite": "https://esm.sh/vite@^7.2.7",
+    "jspdf-autotable": "https://esm.sh/jspdf-autotable@^5.0.2",
+    "recharts": "https://esm.sh/recharts@^3.5.1",
+    "firebase-functions": "https://esm.sh/firebase-functions@^7.0.1",
+    "firebase-admin": "https://esm.sh/firebase-admin@^13.6.0",
+    "nodemailer": "https://esm.sh/nodemailer@^7.0.11",
+    "firebase-functions/": "https://esm.sh/firebase-functions@^7.0.1/"
+  }
+}
+</script>
+  <script type="module" crossorigin src="/assets/index-BI5sEPnO.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/vendor-L_xYDbOd.js">
+  <link rel="modulepreload" crossorigin href="/assets/vendor-firebase-DYwpdDb3.js">
+</head>
+  <body class="bg-brand-gray text-slate-900 antialiased">
+    <div id="root"></div>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js')
+            .then(reg => console.log('SW registered:', reg.scope))
+            .catch(err => console.log('SW registration failed:', err));
+        });
+      }
+    </script>
+  </body>
+</html>
