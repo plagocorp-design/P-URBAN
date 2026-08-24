@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions, MenuItem
+  DialogContent, DialogActions, MenuItem, Alert, CircularProgress
 } from '@mui/material';
 import { Add, Inventory, CheckCircle, Search, Edit } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -20,45 +20,66 @@ export default function Custodia() {
   const [openEditDialog, setOpenEditDialog] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState({ description: '', type: '', ownerName: '', tower: '', apartment: '', notes: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'custody_items'), where('complexId', '==', activeComplexId), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => setItems(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setItems(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const handleCreate = async () => {
     if (!form.description || !form.type) return;
-    await addDoc(collection(db, 'custody_items'), {
-      complexId: activeComplexId, ...form, status: 'En custodia',
-      receivedBy: currentUser.uid, receiverName: (userProfile?.name || userProfile?.displayName || ''),
-      createdAt: serverTimestamp()
-    });
-    setForm({ description: '', type: '', ownerName: '', tower: '', apartment: '', notes: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'custody_items'), {
+        complexId: activeComplexId, ...form, status: 'En custodia',
+        receivedBy: currentUser.uid, receiverName: (userProfile?.name || userProfile?.displayName || ''),
+        createdAt: serverTimestamp()
+      });
+      setForm({ description: '', type: '', ownerName: '', tower: '', apartment: '', notes: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al guardar: ' + err.message);
+    }
   };
 
   const handleDeliver = async (id) => {
-    await updateDoc(doc(db, 'custody_items', id), {
-      status: 'Entregado', deliveredTo: currentUser.uid, deliveredAt: serverTimestamp()
-    });
+    setError('');
+    try {
+      await updateDoc(doc(db, 'custody_items', id), {
+        status: 'Entregado', deliveredTo: currentUser.uid, deliveredAt: serverTimestamp()
+      });
+    } catch (err) {
+      setError('Error al entregar: ' + err.message);
+    }
   };
 
   const handleEdit = (item) => {
     setEditingItem(item);
     setForm({ description: item.description || '', type: item.type || '', ownerName: item.ownerName || '', tower: item.tower || '', apartment: item.apartment || '', notes: item.notes || '' });
+    setError('');
     setOpenEditDialog(true);
   };
 
   const handleUpdate = async () => {
     if (!form.description || !form.type) return;
-    await updateDoc(doc(db, 'custody_items', editingItem.id), {
-      description: form.description, type: form.type, ownerName: form.ownerName,
-      tower: form.tower, apartment: form.apartment, notes: form.notes
-    });
-    setOpenEditDialog(false);
-    setEditingItem(null);
-    setForm({ description: '', type: '', ownerName: '', tower: '', apartment: '', notes: '' });
+    setError('');
+    try {
+      await updateDoc(doc(db, 'custody_items', editingItem.id), {
+        description: form.description, type: form.type, ownerName: form.ownerName,
+        tower: form.tower, apartment: form.apartment, notes: form.notes
+      });
+      setOpenEditDialog(false);
+      setEditingItem(null);
+      setForm({ description: '', type: '', ownerName: '', tower: '', apartment: '', notes: '' });
+    } catch (err) {
+      setError('Error al actualizar: ' + err.message);
+    }
   };
 
   const statusColor = { 'En custodia': 'warning', 'Entregado': 'success', 'Reclamado': 'info', 'Vencido': 'error' };
@@ -67,12 +88,18 @@ export default function Custodia() {
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h4" fontWeight={700}>Custodia</Typography>
-        <Button variant="contained" startIcon={<Add />} onClick={() => setOpenDialog(true)}>
+        <Button variant="contained" startIcon={<Add />} onClick={() => { setError(''); setOpenDialog(true); }}>
           Recibir Objeto
         </Button>
       </Box>
 
-      <Grid container spacing={3} sx={{ mb: 3 }}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          <Grid container spacing={3} sx={{ mb: 3 }}>
         <Grid item xs={12} sm={3}>
           <Card><CardContent>
             <Typography variant="h3" fontWeight={700}>{items.filter(i => i.status === 'En custodia').length}</Typography>
@@ -140,10 +167,13 @@ export default function Custodia() {
           </TableBody>
         </Table>
       </TableContainer>
+        </>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Recibir Objeto en Custodia</DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           <Grid container spacing={2} sx={{ mt: 1 }}>
             <Grid item xs={12}><TextField fullWidth label="Descripción del objeto" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required /></Grid>
             <Grid item xs={6}>
@@ -166,6 +196,7 @@ export default function Custodia() {
       <Dialog open={openEditDialog} onClose={() => setOpenEditDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Editar Objeto en Custodia</DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           <Grid container spacing={2} sx={{ mt: 1 }}>
             <Grid item xs={12}><TextField fullWidth label="Descripción del objeto" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required /></Grid>
             <Grid item xs={6}>

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Dialog, DialogTitle,
   DialogContent, DialogActions, Radio, RadioGroup, FormControlLabel, FormControl,
-  LinearProgress, Chip, IconButton
+  LinearProgress, Chip, IconButton, Alert, CircularProgress
 } from '@mui/material';
 import { Add, HowToVote, BarChart, Delete } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -17,11 +17,16 @@ export default function Encuestas() {
   const [openVoteDialog, setOpenVoteDialog] = useState(null);
   const [selectedOption, setSelectedOption] = useState('');
   const [form, setForm] = useState({ question: '', options: ['', ''], expiresAt: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'polls'), where('complexId', '==', activeComplexId), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => setPolls(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setPolls(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const activePolls = polls.filter(p => !p.expiresAt || dayjs(p.expiresAt.toDate()).isAfter(dayjs()));
@@ -29,28 +34,44 @@ export default function Encuestas() {
 
   const handleCreate = async () => {
     if (!form.question || form.options.filter(o => o.trim()).length < 2) return;
-    await addDoc(collection(db, 'polls'), {
-      complexId: activeComplexId, question: form.question,
-      options: form.options.filter(o => o.trim()),
-      expiresAt: form.expiresAt ? new Date(form.expiresAt) : null,
-      votes: {}, createdBy: currentUser.uid, creatorName: (userProfile?.name || userProfile?.displayName || ''),
-      createdAt: serverTimestamp()
-    });
-    setForm({ question: '', options: ['', ''], expiresAt: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'polls'), {
+        complexId: activeComplexId, question: form.question,
+        options: form.options.filter(o => o.trim()),
+        expiresAt: form.expiresAt ? new Date(form.expiresAt) : null,
+        votes: {}, createdBy: currentUser.uid, creatorName: (userProfile?.name || userProfile?.displayName || ''),
+        createdAt: serverTimestamp()
+      });
+      setForm({ question: '', options: ['', ''], expiresAt: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al crear encuesta: ' + err.message);
+    }
   };
 
   const handleVote = async (pollId) => {
     if (!selectedOption) return;
-    await updateDoc(doc(db, 'polls', pollId), {
-      [`votes.${currentUser.uid}`]: { option: selectedOption, name: (userProfile?.name || userProfile?.displayName || ''), votedAt: new Date().toISOString() }
-    });
-    setOpenVoteDialog(null);
-    setSelectedOption('');
+    setError('');
+    try {
+      await updateDoc(doc(db, 'polls', pollId), {
+        [`votes.${currentUser.uid}`]: { option: selectedOption, name: (userProfile?.name || userProfile?.displayName || ''), votedAt: new Date().toISOString() }
+      });
+      setOpenVoteDialog(null);
+      setSelectedOption('');
+    } catch (err) {
+      setError('Error al votar: ' + err.message);
+    }
   };
 
   const handleDelete = async (id) => {
-    await deleteDoc(doc(db, 'polls', id));
+    if (!window.confirm('¿Estás seguro de eliminar esta encuesta?')) return;
+    setError('');
+    try {
+      await deleteDoc(doc(db, 'polls', id));
+    } catch (err) {
+      setError('Error al eliminar encuesta: ' + err.message);
+    }
   };
 
   const addOption = () => setForm({ ...form, options: [...form.options, ''] });
@@ -111,7 +132,15 @@ export default function Encuestas() {
         </Button>
       </Box>
 
-      {activePolls.length > 0 && (
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          {activePolls.length > 0 && (
         <>
           <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Encuestas Activas</Typography>
           {activePolls.map(p => renderPoll(p, true))}
@@ -122,6 +151,8 @@ export default function Encuestas() {
         <>
           <Typography variant="h6" fontWeight={700} sx={{ mt: 3, mb: 2 }}>Encuestas Cerradas</Typography>
           {closedPolls.map(p => renderPoll(p, false))}
+        </>
+      )}
         </>
       )}
 

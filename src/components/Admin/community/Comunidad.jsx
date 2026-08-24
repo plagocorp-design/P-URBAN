@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Avatar, IconButton,
-  Dialog, DialogTitle, DialogContent, DialogActions, Divider, Chip
+  Dialog, DialogTitle, DialogContent, DialogActions, Divider, Chip, Alert, CircularProgress
 } from '@mui/material';
 import { Add, Favorite, FavoriteBorder, Comment, Share } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -14,29 +14,44 @@ export default function Comunidad() {
   const [posts, setPosts] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ title: '', content: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'community_posts'), where('complexId', '==', activeComplexId), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => setPosts(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setPosts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const handleCreate = async () => {
     if (!form.content) return;
-    await addDoc(collection(db, 'community_posts'), {
-      complexId: activeComplexId, ...form,
-      authorId: currentUser.uid, authorName: (userProfile?.name || userProfile?.displayName || ''), authorRole: userProfile.role,
-      likes: [], comments: [], createdAt: serverTimestamp()
-    });
-    setForm({ title: '', content: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'community_posts'), {
+        complexId: activeComplexId, ...form,
+        authorId: currentUser.uid, authorName: (userProfile?.name || userProfile?.displayName || ''), authorRole: userProfile.role,
+        likes: [], comments: [], createdAt: serverTimestamp()
+      });
+      setForm({ title: '', content: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al crear publicación: ' + err.message);
+    }
   };
 
   const handleLike = async (postId, currentLikes) => {
     const alreadyLiked = currentLikes?.includes(currentUser.uid);
-    await updateDoc(doc(db, 'community_posts', postId), {
-      likes: alreadyLiked ? arrayRemove(currentUser.uid) : arrayUnion(currentUser.uid)
-    });
+    setError('');
+    try {
+      await updateDoc(doc(db, 'community_posts', postId), {
+        likes: alreadyLiked ? arrayRemove(currentUser.uid) : arrayUnion(currentUser.uid)
+      });
+    } catch (err) {
+      setError('Error al dar like: ' + err.message);
+    }
   };
 
   return (
@@ -48,7 +63,15 @@ export default function Comunidad() {
         </Button>
       </Box>
 
-      {posts.length === 0 ? (
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          {posts.length === 0 ? (
         <Card><CardContent><Typography color="text.secondary" align="center">Sin publicaciones aún. Sé el primero en publicar.</Typography></CardContent></Card>
       ) : posts.map((post) => {
         const liked = post.likes?.includes(currentUser?.uid);
@@ -80,6 +103,8 @@ export default function Comunidad() {
           </Card>
         );
       })}
+        </>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Nueva Publicación</DialogTitle>

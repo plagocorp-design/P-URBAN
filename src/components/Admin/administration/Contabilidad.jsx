@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, Dialog, DialogTitle, DialogContent,
-  DialogActions, MenuItem, Tabs, Tab, IconButton
+  DialogActions, MenuItem, Tabs, Tab, IconButton, Alert, CircularProgress
 } from '@mui/material';
 import { Add, TrendingUp, TrendingDown, AccountBalance, Delete } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -19,11 +19,16 @@ export default function Contabilidad() {
   const [tab, setTab] = useState(0);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ type: 'income', category: '', amount: '', description: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'accounting_entries'), where('complexId', '==', activeComplexId), orderBy('date', 'desc'));
-    return onSnapshot(q, (snap) => setEntries(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setEntries(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const incomes = entries.filter(e => e.type === 'income');
@@ -36,17 +41,27 @@ export default function Contabilidad() {
 
   const handleCreate = async () => {
     if (!form.category || !form.amount) return;
-    await addDoc(collection(db, 'accounting_entries'), {
-      complexId: activeComplexId, ...form, amount: parseFloat(form.amount),
-      createdBy: currentUser.uid, date: serverTimestamp(), createdAt: serverTimestamp()
-    });
-    setForm({ type: 'income', category: '', amount: '', description: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'accounting_entries'), {
+        complexId: activeComplexId, ...form, amount: parseFloat(form.amount),
+        createdBy: currentUser.uid, date: serverTimestamp(), createdAt: serverTimestamp()
+      });
+      setForm({ type: 'income', category: '', amount: '', description: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al crear registro: ' + err.message);
+    }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm('¿Eliminar este registro contable?')) return;
-    await deleteDoc(doc(db, 'accounting_entries', id));
+    setError('');
+    try {
+      await deleteDoc(doc(db, 'accounting_entries', id));
+    } catch (err) {
+      setError('Error al eliminar: ' + err.message);
+    }
   };
 
   return (
@@ -58,7 +73,15 @@ export default function Contabilidad() {
         </Button>
       </Box>
 
-      <Grid container spacing={3} sx={{ mb: 3 }}>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          <Grid container spacing={3} sx={{ mb: 3 }}>
         <Grid item xs={12} sm={4}>
           <Card><CardContent sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <TrendingUp sx={{ fontSize: 40, color: 'success.main' }} />
@@ -134,6 +157,8 @@ export default function Contabilidad() {
           </TableBody>
         </Table>
       </TableContainer>
+        </>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Nuevo Registro Contable</DialogTitle>

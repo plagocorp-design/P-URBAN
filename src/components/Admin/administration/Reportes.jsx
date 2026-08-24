@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, Grid, TextField, MenuItem,
-  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, CircularProgress
 } from '@mui/material';
 import { Assessment, Download } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -30,12 +30,14 @@ export default function Reportes() {
   };
 
   const [filteredData, setFilteredData] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, collectionMap[reportType]), where('complexId', '==', activeComplexId));
     return onSnapshot(q, (snap) => {
       setData(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
     });
   }, [activeComplexId, reportType]);
 
@@ -147,9 +149,15 @@ export default function Reportes() {
         </CardContent>
       </Card>
 
-      <TableContainer component={Paper}>
-        {renderTable()}
-      </TableContainer>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <TableContainer component={Paper}>
+          {renderTable()}
+        </TableContainer>
+      )}
     </Box>
   );
 }

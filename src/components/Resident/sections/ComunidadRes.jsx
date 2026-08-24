@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Box, Typography, Card, CardContent, Avatar, IconButton, Divider } from '@mui/material';
+import { Box, Typography, Card, CardContent, Avatar, IconButton, Divider, Alert } from '@mui/material';
 import { Favorite, FavoriteBorder } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
 import { collection, query, where, onSnapshot, doc, updateDoc, arrayUnion, arrayRemove, orderBy } from 'firebase/firestore';
@@ -9,6 +9,7 @@ import dayjs from 'dayjs';
 export default function ComunidadRes() {
   const { activeComplexId, userProfile, currentUser } = useAuth();
   const [posts, setPosts] = useState([]);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!activeComplexId) return;
@@ -18,14 +19,20 @@ export default function ComunidadRes() {
 
   const handleLike = async (postId, currentLikes) => {
     const liked = currentLikes?.includes(currentUser.uid);
-    await updateDoc(doc(db, 'community_posts', postId), {
-      likes: liked ? arrayRemove(currentUser.uid) : arrayUnion(currentUser.uid)
-    });
+    setError('');
+    try {
+      await updateDoc(doc(db, 'community_posts', postId), {
+        likes: liked ? arrayRemove(currentUser.uid) : arrayUnion(currentUser.uid)
+      });
+    } catch (err) {
+      setError('Error al actualizar like: ' + err.message);
+    }
   };
 
   return (
     <Box>
       <Typography variant="h4" fontWeight={700} sx={{ mb: 3 }}>Comunidad</Typography>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {posts.length === 0 ? (
         <Card><CardContent><Typography color="text.secondary" align="center">Sin publicaciones</Typography></CardContent></Card>
       ) : posts.map((post) => (

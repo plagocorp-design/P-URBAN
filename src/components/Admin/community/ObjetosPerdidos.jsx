@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Dialog, DialogTitle,
-  DialogContent, DialogActions, Chip, Avatar, IconButton, MenuItem
+  DialogContent, DialogActions, Chip, Avatar, IconButton, MenuItem, Alert, CircularProgress
 } from '@mui/material';
 import { Add, HelpOutline, Search, CheckCircle, Delete } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -19,11 +19,16 @@ export default function ObjetosPerdidos() {
   const [typeFilter, setTypeFilter] = useState('');
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ title: '', type: 'Perdido', category: '', description: '', location: '', contact: '', imageUrl: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'lost_found'), where('complexId', '==', activeComplexId), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => setItems(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setItems(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const filtered = items.filter(item => {
@@ -37,21 +42,37 @@ export default function ObjetosPerdidos() {
 
   const handleCreate = async () => {
     if (!form.title) return;
-    await addDoc(collection(db, 'lost_found'), {
-      complexId: activeComplexId, ...form, status: 'active',
-      reporterId: currentUser.uid, reporterName: (userProfile?.name || userProfile?.displayName || ''),
-      createdAt: serverTimestamp()
-    });
-    setForm({ title: '', type: 'Perdido', category: '', description: '', location: '', contact: '', imageUrl: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'lost_found'), {
+        complexId: activeComplexId, ...form, status: 'active',
+        reporterId: currentUser.uid, reporterName: (userProfile?.name || userProfile?.displayName || ''),
+        createdAt: serverTimestamp()
+      });
+      setForm({ title: '', type: 'Perdido', category: '', description: '', location: '', contact: '', imageUrl: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al reportar objeto: ' + err.message);
+    }
   };
 
   const handleResolve = async (id) => {
-    await updateDoc(doc(db, 'lost_found', id), { status: 'resolved', resolvedAt: serverTimestamp() });
+    setError('');
+    try {
+      await updateDoc(doc(db, 'lost_found', id), { status: 'resolved', resolvedAt: serverTimestamp() });
+    } catch (err) {
+      setError('Error al resolver objeto: ' + err.message);
+    }
   };
 
   const handleDelete = async (id) => {
-    await deleteDoc(doc(db, 'lost_found', id));
+    if (!window.confirm('¿Estás seguro de eliminar este objeto?')) return;
+    setError('');
+    try {
+      await deleteDoc(doc(db, 'lost_found', id));
+    } catch (err) {
+      setError('Error al eliminar objeto: ' + err.message);
+    }
   };
 
   return (
@@ -62,6 +83,8 @@ export default function ObjetosPerdidos() {
           Reportar Objeto
         </Button>
       </Box>
+
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid item xs={12} md={8}>
@@ -77,7 +100,12 @@ export default function ObjetosPerdidos() {
         </Grid>
       </Grid>
 
-      <Grid container spacing={2}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <Grid container spacing={2}>
         {filtered.length === 0 ? (
           <Grid item xs={12}><Card><CardContent><Typography color="text.secondary" align="center">Sin objetos reportados</Typography></CardContent></Card></Grid>
         ) : filtered.map((item) => (
@@ -124,6 +152,7 @@ export default function ObjetosPerdidos() {
           </Grid>
         ))}
       </Grid>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Reportar Objeto</DialogTitle>

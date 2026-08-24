@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions, MenuItem, LinearProgress
+  DialogContent, DialogActions, MenuItem, LinearProgress, CircularProgress
 } from '@mui/material';
 import { Add, Build, CheckCircle, Search, Cancel } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -19,11 +19,15 @@ export default function Mantenimiento() {
   const [orders, setOrders] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ title: '', area: '', priority: 'Media', description: '', location: '', assignedTo: '' });
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'maintenance_orders'), where('complexId', '==', activeComplexId), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => setOrders(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setOrders(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const handleCreate = async () => {
@@ -53,7 +57,13 @@ export default function Mantenimiento() {
         </Button>
       </Box>
 
-      <Grid container spacing={3} sx={{ mb: 3 }}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          <Grid container spacing={3} sx={{ mb: 3 }}>
         <Grid item xs={12} sm={3}>
           <Card><CardContent>
             <Typography variant="h3" fontWeight={700}>{orders.filter(o => o.status === 'Pendiente').length}</Typography>
@@ -128,6 +138,8 @@ export default function Mantenimiento() {
           </TableBody>
         </Table>
       </TableContainer>
+        </>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Nueva Orden de Mantenimiento</DialogTitle>

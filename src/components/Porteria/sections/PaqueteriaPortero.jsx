@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions
+  DialogContent, DialogActions, Alert, CircularProgress
 } from '@mui/material';
 import { Add, CheckCircle, Search } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -15,35 +15,56 @@ export default function PaqueteriaPortero() {
   const [packages, setPackages] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ tower: '', apartment: '', receiverName: '', carrier: '', trackingCode: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'packages'), where('complexId', '==', activeComplexId), orderBy('receivedAt', 'desc'));
-    return onSnapshot(q, (snap) => setPackages(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setPackages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const handleCreate = async () => {
     if (!form.tower || !form.apartment || !form.receiverName) return;
-    await addDoc(collection(db, 'packages'), {
-      complexId: activeComplexId, ...form, status: 'Pending Pickup',
-      receivedAt: serverTimestamp(), receivedBy: currentUser.uid, createdAt: serverTimestamp()
-    });
-    setForm({ tower: '', apartment: '', receiverName: '', carrier: '', trackingCode: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'packages'), {
+        complexId: activeComplexId, ...form, status: 'Pending Pickup',
+        receivedAt: serverTimestamp(), receivedBy: currentUser.uid, createdAt: serverTimestamp()
+      });
+      setForm({ tower: '', apartment: '', receiverName: '', carrier: '', trackingCode: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al registrar paquete: ' + err.message);
+    }
   };
 
   const handleDeliver = async (id) => {
-    await updateDoc(doc(db, 'packages', id), { status: 'Delivered', deliveredAt: serverTimestamp(), deliveredBy: currentUser.uid });
+    setError('');
+    try {
+      await updateDoc(doc(db, 'packages', id), { status: 'Delivered', deliveredAt: serverTimestamp(), deliveredBy: currentUser.uid });
+    } catch (err) {
+      setError('Error al marcar como entregado: ' + err.message);
+    }
   };
 
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h4" fontWeight={700}>Paquetería</Typography>
+        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <Button variant="contained" startIcon={<Add />} onClick={() => setOpenDialog(true)}>Registrar Paquete</Button>
       </Box>
 
-      <TableContainer component={Paper}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <TableContainer component={Paper}>
         <Table>
           <TableHead>
             <TableRow><TableCell>Torre/Apto</TableCell><TableCell>Destinatario</TableCell><TableCell>Transportadora</TableCell><TableCell>Estado</TableCell><TableCell>Fecha</TableCell><TableCell>Acciones</TableCell></TableRow>
@@ -66,6 +87,7 @@ export default function PaqueteriaPortero() {
           </TableBody>
         </Table>
       </TableContainer>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Registrar Paquete</DialogTitle>

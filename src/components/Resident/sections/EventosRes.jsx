@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Box, Typography, Card, CardContent, Grid, Avatar, Button, Chip } from '@mui/material';
+import { Box, Typography, Card, CardContent, Grid, Avatar, Button, Chip, Alert } from '@mui/material';
 import { Event, LocationOn, CheckCircle } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
 import { collection, query, where, onSnapshot, orderBy, updateDoc, doc, arrayUnion, arrayRemove } from 'firebase/firestore';
@@ -9,6 +9,7 @@ import dayjs from 'dayjs';
 export default function EventosRes() {
   const { activeComplexId, currentUser } = useAuth();
   const [events, setEvents] = useState([]);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!activeComplexId) return;
@@ -17,9 +18,14 @@ export default function EventosRes() {
   }, [activeComplexId]);
 
   const handleRSVP = async (eventId, attending) => {
-    await updateDoc(doc(db, 'events', eventId), {
-      attendees: attending ? arrayRemove(currentUser.uid) : arrayUnion(currentUser.uid)
-    });
+    setError('');
+    try {
+      await updateDoc(doc(db, 'events', eventId), {
+        attendees: attending ? arrayRemove(currentUser.uid) : arrayUnion(currentUser.uid)
+      });
+    } catch (err) {
+      setError('Error al confirmar asistencia: ' + err.message);
+    }
   };
 
   const upcoming = events.filter(e => dayjs(e.date).isAfter(dayjs().subtract(1, 'day').endOf('day')));
@@ -28,6 +34,7 @@ export default function EventosRes() {
   return (
     <Box>
       <Typography variant="h4" fontWeight={700} sx={{ mb: 3 }}>Eventos</Typography>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Próximos</Typography>
       {upcoming.length === 0 ? (
         <Card sx={{ mb: 3 }}><CardContent><Typography color="text.secondary" align="center">Sin eventos próximos</Typography></CardContent></Card>

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, TextField, Grid,
-  Avatar
+  Avatar, CircularProgress
 } from '@mui/material';
 import { Person, Settings, Security, Inventory2, EventSeat } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -23,11 +23,15 @@ export default function Auditoria() {
   const { activeComplexId } = useAuth();
   const [logs, setLogs] = useState([]);
   const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'audit_logs'), where('complexId', '==', activeComplexId), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => setLogs(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const filtered = logs.filter(log => {
@@ -68,7 +72,12 @@ export default function Auditoria() {
         </CardContent>
       </Card>
 
-      <TableContainer component={Paper}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <TableContainer component={Paper}>
         <Table>
           <TableHead>
             <TableRow>
@@ -113,6 +122,7 @@ export default function Auditoria() {
           </TableBody>
         </Table>
       </TableContainer>
+      )}
     </Box>
   );
 }

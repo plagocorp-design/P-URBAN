@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions, MenuItem, Avatar, Tabs, Tab, Alert
+  DialogContent, DialogActions, MenuItem, Avatar, Tabs, Tab, Alert, CircularProgress
 } from '@mui/material';
 import { Add, People, Edit, Block, CheckCircle, Search } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -21,12 +21,17 @@ export default function Usuarios() {
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', role: 'resident', tower: '', apartment: '', phone: '' });
   const [creating, setCreating] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'users'), where('complexId', '==', activeComplexId), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => setUsers(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setUsers(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   useEffect(() => {
@@ -82,7 +87,12 @@ export default function Usuarios() {
   };
 
   const handleToggleActive = async (id, currentActive) => {
-    await updateDoc(doc(db, 'users', id), { active: !currentActive });
+    setError('');
+    try {
+      await updateDoc(doc(db, 'users', id), { active: !currentActive });
+    } catch (err) {
+      setError('Error al cambiar estado: ' + err.message);
+    }
   };
 
   const roleColor = { admin: 'primary', instructor: 'secondary', portero: 'warning', resident: 'default' };
@@ -95,6 +105,8 @@ export default function Usuarios() {
           Crear Usuario
         </Button>
       </Box>
+
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       <Card sx={{ mb: 3 }}>
         <CardContent>
@@ -116,7 +128,12 @@ export default function Usuarios() {
         </CardContent>
       </Card>
 
-      <TableContainer component={Paper}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <TableContainer component={Paper}>
         <Table>
           <TableHead>
             <TableRow>
@@ -157,6 +174,7 @@ export default function Usuarios() {
           </TableBody>
         </Table>
       </TableContainer>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Crear Nuevo Usuario</DialogTitle>

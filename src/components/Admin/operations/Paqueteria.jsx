@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions, MenuItem, Alert, InputAdornment, Tabs, Tab, Avatar
+  DialogContent, DialogActions, MenuItem, Alert, InputAdornment, Tabs, Tab, Avatar, CircularProgress
 } from '@mui/material';
 import {
   Add, Search, CheckCircle, AssignmentReturn, Archive, PhotoCamera, FilterList
@@ -24,11 +24,16 @@ export default function Paqueteria() {
   const [search, setSearch] = useState('');
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ tower: '', apartment: '', receiverName: '', carrier: '', trackingCode: '', notes: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'packages'), where('complexId', '==', activeComplexId), orderBy('receivedAt', 'desc'));
-    return onSnapshot(q, (snap) => setPackages(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setPackages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const filtered = packages.filter(p => {
@@ -43,26 +48,36 @@ export default function Paqueteria() {
 
   const handleCreate = async () => {
     if (!form.tower || !form.apartment || !form.receiverName) return;
-    await addDoc(collection(db, 'packages'), {
-      complexId: activeComplexId, ...form, status: 'Pending Pickup',
-      receivedAt: serverTimestamp(), receivedBy: currentUser.uid, createdAt: serverTimestamp()
-    });
-    setForm({ tower: '', apartment: '', receiverName: '', carrier: '', trackingCode: '', notes: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'packages'), {
+        complexId: activeComplexId, ...form, status: 'Pending Pickup',
+        receivedAt: serverTimestamp(), receivedBy: currentUser.uid, createdAt: serverTimestamp()
+      });
+      setForm({ tower: '', apartment: '', receiverName: '', carrier: '', trackingCode: '', notes: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al guardar: ' + err.message);
+    }
   };
 
   const handleStatusChange = async (id, newStatus) => {
-    await updateDoc(doc(db, 'packages', id), {
-      status: newStatus, [newStatus === 'Delivered' ? 'deliveredAt' : 'returnedAt']: serverTimestamp(),
-      [newStatus === 'Delivered' ? 'deliveredBy' : 'returnedBy']: currentUser.uid
-    });
+    setError('');
+    try {
+      await updateDoc(doc(db, 'packages', id), {
+        status: newStatus, [newStatus === 'Delivered' ? 'deliveredAt' : 'returnedAt']: serverTimestamp(),
+        [newStatus === 'Delivered' ? 'deliveredBy' : 'returnedBy']: currentUser.uid
+      });
+    } catch (err) {
+      setError('Error al actualizar estado: ' + err.message);
+    }
   };
 
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h4" fontWeight={700}>Paquetería</Typography>
-        <Button variant="contained" startIcon={<Add />} onClick={() => setOpenDialog(true)}>
+        <Button variant="contained" startIcon={<Add />} onClick={() => { setError(''); setOpenDialog(true); }}>
           Nuevo Paquete
         </Button>
       </Box>
@@ -90,7 +105,12 @@ export default function Paqueteria() {
         </CardContent>
       </Card>
 
-      <TableContainer component={Paper}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <TableContainer component={Paper}>
         <Table>
           <TableHead>
             <TableRow>
@@ -131,10 +151,12 @@ export default function Paqueteria() {
           </TableBody>
         </Table>
       </TableContainer>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Registrar Nuevo Paquete</DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           <Grid container spacing={2} sx={{ mt: 1 }}>
             <Grid item xs={6}><TextField fullWidth label="Torre" value={form.tower} onChange={(e) => setForm({ ...form, tower: e.target.value })} required /></Grid>
             <Grid item xs={6}><TextField fullWidth label="Apartamento" value={form.apartment} onChange={(e) => setForm({ ...form, apartment: e.target.value })} required /></Grid>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Chip, IconButton,
-  Button, TextField, Grid, Dialog, DialogTitle, DialogContent, DialogActions, MenuItem
+  Button, TextField, Grid, Dialog, DialogTitle, DialogContent, DialogActions, MenuItem, Alert, CircularProgress
 } from '@mui/material';
 import { Add, Logout } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -16,11 +16,16 @@ export default function AccesoPortero() {
   const [entries, setEntries] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ plate: '', type: 'Carro', residentName: '', tower: '', apartment: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'parking_entries'), where('complexId', '==', activeComplexId), orderBy('entryTime', 'desc'));
-    return onSnapshot(q, (snap) => setEntries(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setEntries(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const active = entries.filter(e => e.status === 'active');
@@ -28,26 +33,43 @@ export default function AccesoPortero() {
 
   const handleCreate = async () => {
     if (!form.plate) return;
-    await addDoc(collection(db, 'parking_entries'), {
-      complexId: activeComplexId, ...form, status: 'active',
-      entryTime: serverTimestamp(), registeredBy: currentUser.uid
-    });
-    setForm({ plate: '', type: 'Carro', residentName: '', tower: '', apartment: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'parking_entries'), {
+        complexId: activeComplexId, ...form, status: 'active',
+        entryTime: serverTimestamp(), registeredBy: currentUser.uid
+      });
+      setForm({ plate: '', type: 'Carro', residentName: '', tower: '', apartment: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al registrar entrada: ' + err.message);
+    }
   };
 
   const handleExit = async (id) => {
-    await updateDoc(doc(db, 'parking_entries', id), { status: 'exited', exitTime: serverTimestamp(), exitedBy: currentUser.uid });
+    setError('');
+    try {
+      await updateDoc(doc(db, 'parking_entries', id), { status: 'exited', exitTime: serverTimestamp(), exitedBy: currentUser.uid });
+    } catch (err) {
+      setError('Error al registrar salida: ' + err.message);
+    }
   };
 
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h4" fontWeight={700}>Acceso y Parqueadero</Typography>
+        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <Button variant="contained" startIcon={<Add />} onClick={() => setOpenDialog(true)}>Registrar Entrada</Button>
       </Box>
 
-      <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Vehículos Activos ({active.length})</Typography>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Vehículos Activos ({active.length})</Typography>
       <TableContainer component={Paper} sx={{ mb: 4 }}>
         <Table>
           <TableHead><TableRow><TableCell>Placa</TableCell><TableCell>Tipo</TableCell><TableCell>Residente</TableCell><TableCell>Entrada</TableCell><TableCell>Acciones</TableCell></TableRow></TableHead>
@@ -83,6 +105,8 @@ export default function AccesoPortero() {
           </TableBody>
         </Table>
       </TableContainer>
+        </>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Registrar Entrada</DialogTitle>

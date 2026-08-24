@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions, MenuItem, Chip
+  DialogContent, DialogActions, MenuItem, Chip, Alert, CircularProgress
 } from '@mui/material';
 import { Add, Description, Download, Delete, Visibility } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -17,26 +17,42 @@ export default function Documentos() {
   const [docs, setDocs] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ title: '', category: '', description: '', url: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'documents'), where('complexId', '==', activeComplexId), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => setDocs(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setDocs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const handleCreate = async () => {
     if (!form.title || !form.url) return;
-    await addDoc(collection(db, 'documents'), {
-      complexId: activeComplexId, ...form,
-      uploadedBy: currentUser.uid, uploaderName: (userProfile?.name || userProfile?.displayName || ''),
-      createdAt: serverTimestamp()
-    });
-    setForm({ title: '', category: '', description: '', url: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'documents'), {
+        complexId: activeComplexId, ...form,
+        uploadedBy: currentUser.uid, uploaderName: (userProfile?.name || userProfile?.displayName || ''),
+        createdAt: serverTimestamp()
+      });
+      setForm({ title: '', category: '', description: '', url: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al subir documento: ' + err.message);
+    }
   };
 
   const handleDelete = async (id) => {
-    await deleteDoc(doc(db, 'documents', id));
+    if (!window.confirm('¿Estás seguro de eliminar este documento?')) return;
+    setError('');
+    try {
+      await deleteDoc(doc(db, 'documents', id));
+    } catch (err) {
+      setError('Error al eliminar documento: ' + err.message);
+    }
   };
 
   const catColor = { 'Administrativo': 'primary', 'Acta de asamblea': 'secondary', 'Reglamento': 'warning', 'Contrato': 'info', 'Circular': 'error', 'Otro': 'default' };
@@ -50,7 +66,14 @@ export default function Documentos() {
         </Button>
       </Box>
 
-      <TableContainer component={Paper}>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <TableContainer component={Paper}>
         <Table>
           <TableHead>
             <TableRow>
@@ -89,6 +112,7 @@ export default function Documentos() {
           </TableBody>
         </Table>
       </TableContainer>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Subir Documento</DialogTitle>

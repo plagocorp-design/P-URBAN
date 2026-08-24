@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions, MenuItem, Tabs, Tab, Radio, RadioGroup, FormControlLabel, FormControl, FormLabel
+  DialogContent, DialogActions, MenuItem, Tabs, Tab, Radio, RadioGroup, FormControlLabel, FormControl, FormLabel, Alert, CircularProgress
 } from '@mui/material';
 import { Add, HowToVote, CheckCircle, Groups } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -18,11 +18,16 @@ export default function Asambleas() {
   const [selectedOption, setSelectedOption] = useState('');
   const [tab, setTab] = useState(0);
   const [form, setForm] = useState({ title: '', description: '', date: '', options: ['', ''] });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'assemblies'), where('complexId', '==', activeComplexId), orderBy('date', 'desc'));
-    return onSnapshot(q, (snap) => setAssemblies(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setAssemblies(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const activeAssemblies = assemblies.filter(a => a.status === 'active');
@@ -30,28 +35,44 @@ export default function Asambleas() {
 
   const handleCreate = async () => {
     if (!form.title || !form.date) return;
-    const validOptions = form.options.filter(o => o.trim());
-    await addDoc(collection(db, 'assemblies'), {
-      complexId: activeComplexId, title: form.title, description: form.description,
-      date: form.date, options: validOptions, status: 'active',
-      createdBy: currentUser.uid, creatorName: (userProfile?.name || userProfile?.displayName || ''),
-      votes: {}, createdAt: serverTimestamp()
-    });
-    setForm({ title: '', description: '', date: '', options: ['', ''] });
-    setOpenDialog(false);
+    setError('');
+    try {
+      const validOptions = form.options.filter(o => o.trim());
+      await addDoc(collection(db, 'assemblies'), {
+        complexId: activeComplexId, title: form.title, description: form.description,
+        date: form.date, options: validOptions, status: 'active',
+        createdBy: currentUser.uid, creatorName: (userProfile?.name || userProfile?.displayName || ''),
+        votes: {}, createdAt: serverTimestamp()
+      });
+      setForm({ title: '', description: '', date: '', options: ['', ''] });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al crear asamblea: ' + err.message);
+    }
   };
 
   const handleVote = async (assemblyId) => {
     if (!selectedOption) return;
-    await updateDoc(doc(db, 'assemblies', assemblyId), {
-      [`votes.${currentUser.uid}`]: { option: selectedOption, votedAt: new Date().toISOString(), name: (userProfile?.name || userProfile?.displayName || '') }
-    });
-    setOpenVoteDialog(null);
-    setSelectedOption('');
+    setError('');
+    try {
+      await updateDoc(doc(db, 'assemblies', assemblyId), {
+        [`votes.${currentUser.uid}`]: { option: selectedOption, votedAt: new Date().toISOString(), name: (userProfile?.name || userProfile?.displayName || '') }
+      });
+      setOpenVoteDialog(null);
+      setSelectedOption('');
+    } catch (err) {
+      setError('Error al votar: ' + err.message);
+    }
   };
 
   const handleClose = async (id) => {
-    await updateDoc(doc(db, 'assemblies', id), { status: 'closed', closedAt: serverTimestamp() });
+    if (!window.confirm('¿Cerrar esta asamblea?')) return;
+    setError('');
+    try {
+      await updateDoc(doc(db, 'assemblies', id), { status: 'closed', closedAt: serverTimestamp() });
+    } catch (err) {
+      setError('Error al cerrar asamblea: ' + err.message);
+    }
   };
 
   const addOption = () => setForm({ ...form, options: [...form.options, ''] });
@@ -76,7 +97,15 @@ export default function Asambleas() {
         </Button>
       </Box>
 
-      <Card sx={{ mb: 3 }}>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          <Card sx={{ mb: 3 }}>
         <CardContent>
           <Tabs value={tab} onChange={(e, v) => setTab(v)}>
             <Tab label={`Activas (${activeAssemblies.length})`} />
@@ -131,6 +160,8 @@ export default function Asambleas() {
           </Card>
         );
       })}
+        </>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Nueva Asamblea</DialogTitle>

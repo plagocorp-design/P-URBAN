@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Grid, Card, CardContent, Avatar, IconButton, Button, Dialog, DialogTitle,
-  DialogContent, DialogActions, TextField, MenuItem
+  DialogContent, DialogActions, TextField, MenuItem, Alert
 } from '@mui/material';
 import { Pets, Delete, Add } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -16,6 +16,7 @@ export default function MisMascotas() {
   const [pets, setPets] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ name: '', species: '', breed: '', notes: '' });
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!activeComplexId || !currentUser) return;
@@ -25,25 +26,36 @@ export default function MisMascotas() {
 
   const handleCreate = async () => {
     if (!form.name || !form.species) return;
-    await addDoc(collection(db, 'pets'), {
-      complexId: activeComplexId, ...form,
-      tower: userProfile?.tower || '', apartment: userProfile?.apartment || '',
-      ownerId: currentUser.uid, ownerName: (userProfile?.name || userProfile?.displayName || ''),
-      createdAt: serverTimestamp()
-    });
-    setForm({ name: '', species: '', breed: '', notes: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'pets'), {
+        complexId: activeComplexId, ...form,
+        tower: userProfile?.tower || '', apartment: userProfile?.apartment || '',
+        ownerId: currentUser.uid, ownerName: (userProfile?.name || userProfile?.displayName || ''),
+        createdAt: serverTimestamp()
+      });
+      setForm({ name: '', species: '', breed: '', notes: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al registrar mascota: ' + err.message);
+    }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm('¿Eliminar esta mascota?')) return;
-    await deleteDoc(doc(db, 'pets', id));
+    setError('');
+    try {
+      await deleteDoc(doc(db, 'pets', id));
+    } catch (err) {
+      setError('Error al eliminar mascota: ' + err.message);
+    }
   };
 
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h4" fontWeight={700}>Mis Mascotas</Typography>
+        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <Button variant="contained" startIcon={<Add />} onClick={() => setOpenDialog(true)}>Agregar Mascota</Button>
       </Box>
       <Grid container spacing={2}>

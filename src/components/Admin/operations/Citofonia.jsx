@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions, MenuItem
+  DialogContent, DialogActions, MenuItem, Alert, CircularProgress
 } from '@mui/material';
 import { Add, Phone, Search } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -18,33 +18,49 @@ export default function Citofonia() {
   const [calls, setCalls] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ type: 'Entrante', callerName: '', apartment: '', tower: '', result: '', notes: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'citofony_calls'), where('complexId', '==', activeComplexId), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => setCalls(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setCalls(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const handleCreate = async () => {
-    await addDoc(collection(db, 'citofony_calls'), {
-      complexId: activeComplexId, ...form,
-      registeredBy: currentUser.uid, operatorName: (userProfile?.name || userProfile?.displayName || ''),
-      createdAt: serverTimestamp()
-    });
-    setForm({ type: 'Entrante', callerName: '', apartment: '', tower: '', result: '', notes: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'citofony_calls'), {
+        complexId: activeComplexId, ...form,
+        registeredBy: currentUser.uid, operatorName: (userProfile?.name || userProfile?.displayName || ''),
+        createdAt: serverTimestamp()
+      });
+      setForm({ type: 'Entrante', callerName: '', apartment: '', tower: '', result: '', notes: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al guardar: ' + err.message);
+    }
   };
 
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h4" fontWeight={700}>Citofonía</Typography>
-        <Button variant="contained" startIcon={<Phone />} onClick={() => setOpenDialog(true)}>
+        <Button variant="contained" startIcon={<Phone />} onClick={() => { setError(''); setOpenDialog(true); }}>
           Registrar Llamada
         </Button>
       </Box>
 
-      <Grid container spacing={3} sx={{ mb: 3 }}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          <Grid container spacing={3} sx={{ mb: 3 }}>
         <Grid item xs={12} sm={4}>
           <Card><CardContent>
             <Typography variant="h3" fontWeight={700}>{calls.length}</Typography>
@@ -95,10 +111,13 @@ export default function Citofonia() {
           </TableBody>
         </Table>
       </TableContainer>
+        </>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Registrar Llamada Citofónica</DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           <Grid container spacing={2} sx={{ mt: 1 }}>
             <Grid item xs={6}>
               <TextField fullWidth select label="Tipo" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>

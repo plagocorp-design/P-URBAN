@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions, MenuItem, Alert
+  DialogContent, DialogActions, MenuItem, Alert, CircularProgress
 } from '@mui/material';
 import { Add, Login as LoginIcon, Logout, Search } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -18,11 +18,16 @@ export default function Parqueadero() {
   const [search, setSearch] = useState('');
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ plate: '', type: 'Carro', residentName: '', tower: '', apartment: '', notes: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'parking_entries'), where('complexId', '==', activeComplexId), orderBy('entryTime', 'desc'));
-    return onSnapshot(q, (snap) => setEntries(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setEntries(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const filtered = entries.filter(e => {
@@ -36,25 +41,35 @@ export default function Parqueadero() {
 
   const handleRegisterEntry = async () => {
     if (!form.plate) return;
-    await addDoc(collection(db, 'parking_entries'), {
-      complexId: activeComplexId, ...form, status: 'active',
-      entryTime: serverTimestamp(), registeredBy: currentUser.uid
-    });
-    setForm({ plate: '', type: 'Carro', residentName: '', tower: '', apartment: '', notes: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'parking_entries'), {
+        complexId: activeComplexId, ...form, status: 'active',
+        entryTime: serverTimestamp(), registeredBy: currentUser.uid
+      });
+      setForm({ plate: '', type: 'Carro', residentName: '', tower: '', apartment: '', notes: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al guardar: ' + err.message);
+    }
   };
 
   const handleExit = async (id) => {
-    await updateDoc(doc(db, 'parking_entries', id), {
-      status: 'exited', exitTime: serverTimestamp(), exitedBy: currentUser.uid
-    });
+    setError('');
+    try {
+      await updateDoc(doc(db, 'parking_entries', id), {
+        status: 'exited', exitTime: serverTimestamp(), exitedBy: currentUser.uid
+      });
+    } catch (err) {
+      setError('Error al registrar salida: ' + err.message);
+    }
   };
 
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h4" fontWeight={700}>Acceso y Parqueadero</Typography>
-        <Button variant="contained" startIcon={<Add />} onClick={() => setOpenDialog(true)}>
+        <Button variant="contained" startIcon={<Add />} onClick={() => { setError(''); setOpenDialog(true); }}>
           Registrar Entrada
         </Button>
       </Box>
@@ -66,8 +81,14 @@ export default function Parqueadero() {
         sx={{ mb: 3 }}
       />
 
-      <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Vehículos Activos ({activeEntries.length})</Typography>
-      <TableContainer component={Paper} sx={{ mb: 4 }}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Vehículos Activos ({activeEntries.length})</Typography>
+          <TableContainer component={Paper} sx={{ mb: 4 }}>
         <Table>
           <TableHead>
             <TableRow>
@@ -127,10 +148,13 @@ export default function Parqueadero() {
           </TableBody>
         </Table>
       </TableContainer>
+        </>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Registrar Entrada de Vehículo</DialogTitle>
         <DialogContent>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           <Grid container spacing={2} sx={{ mt: 1 }}>
             <Grid item xs={6}><TextField fullWidth label="Placa" value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value.toUpperCase() })} required /></Grid>
             <Grid item xs={6}>

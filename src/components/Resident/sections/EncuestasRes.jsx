@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Box, Typography, Card, CardContent, Radio, RadioGroup, FormControlLabel, Button, LinearProgress } from '@mui/material';
+import { Box, Typography, Card, CardContent, Radio, RadioGroup, FormControlLabel, Button, LinearProgress, Alert } from '@mui/material';
 import { HowToVote } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
 import { collection, query, where, onSnapshot, updateDoc, doc, orderBy } from 'firebase/firestore';
@@ -11,6 +11,7 @@ export default function EncuestasRes() {
   const [polls, setPolls] = useState([]);
   const [selectedOption, setSelectedOption] = useState('');
   const [votingPoll, setVotingPoll] = useState(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!activeComplexId) return;
@@ -20,11 +21,16 @@ export default function EncuestasRes() {
 
   const handleVote = async (pollId) => {
     if (!selectedOption) return;
-    await updateDoc(doc(db, 'polls', pollId), {
-      [`votes.${currentUser.uid}`]: { option: selectedOption, name: (userProfile?.name || userProfile?.displayName || ''), votedAt: new Date().toISOString() }
-    });
-    setVotingPoll(null);
-    setSelectedOption('');
+    setError('');
+    try {
+      await updateDoc(doc(db, 'polls', pollId), {
+        [`votes.${currentUser.uid}`]: { option: selectedOption, name: (userProfile?.name || userProfile?.displayName || ''), votedAt: new Date().toISOString() }
+      });
+      setVotingPoll(null);
+      setSelectedOption('');
+    } catch (err) {
+      setError('Error al votar: ' + err.message);
+    }
   };
 
   const getResults = (poll) => {
@@ -43,6 +49,7 @@ export default function EncuestasRes() {
   return (
     <Box>
       <Typography variant="h4" fontWeight={700} sx={{ mb: 3 }}>Encuestas</Typography>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {polls.length === 0 ? (
         <Card><CardContent><Typography color="text.secondary" align="center">Sin encuestas disponibles</Typography></CardContent></Card>
       ) : polls.map((poll) => {

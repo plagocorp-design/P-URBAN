@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Dialog, DialogTitle,
-  DialogContent, DialogActions, Chip, Avatar, IconButton
+  DialogContent, DialogActions, Chip, Avatar, IconButton, Alert, CircularProgress
 } from '@mui/material';
 import { Add, Event, LocationOn, CalendarToday, Delete } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -14,26 +14,42 @@ export default function Eventos() {
   const [events, setEvents] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', date: '', time: '', location: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'events'), where('complexId', '==', activeComplexId), orderBy('date', 'asc'));
-    return onSnapshot(q, (snap) => setEvents(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setEvents(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const handleCreate = async () => {
     if (!form.title || !form.date) return;
-    await addDoc(collection(db, 'events'), {
-      complexId: activeComplexId, ...form,
-      createdBy: currentUser.uid, creatorName: (userProfile?.name || userProfile?.displayName || ''),
-      attendees: [], createdAt: serverTimestamp()
-    });
-    setForm({ title: '', description: '', date: '', time: '', location: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'events'), {
+        complexId: activeComplexId, ...form,
+        createdBy: currentUser.uid, creatorName: (userProfile?.name || userProfile?.displayName || ''),
+        attendees: [], createdAt: serverTimestamp()
+      });
+      setForm({ title: '', description: '', date: '', time: '', location: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al crear evento: ' + err.message);
+    }
   };
 
   const handleDelete = async (id) => {
-    await deleteDoc(doc(db, 'events', id));
+    if (!window.confirm('¿Estás seguro de eliminar este evento?')) return;
+    setError('');
+    try {
+      await deleteDoc(doc(db, 'events', id));
+    } catch (err) {
+      setError('Error al eliminar evento: ' + err.message);
+    }
   };
 
   const upcoming = events.filter(e => dayjs(e.date).isAfter(dayjs().subtract(1, 'day').endOf('day')));
@@ -48,7 +64,15 @@ export default function Eventos() {
         </Button>
       </Box>
 
-      <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Próximos Eventos</Typography>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Próximos Eventos</Typography>
       {upcoming.length === 0 ? (
         <Card sx={{ mb: 3 }}><CardContent><Typography color="text.secondary" align="center">Sin eventos próximos</Typography></CardContent></Card>
       ) : (
@@ -101,6 +125,8 @@ export default function Eventos() {
               </Grid>
             ))}
           </Grid>
+        </>
+      )}
         </>
       )}
 

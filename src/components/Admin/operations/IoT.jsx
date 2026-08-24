@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions, MenuItem, Avatar
+  DialogContent, DialogActions, MenuItem, Avatar, CircularProgress
 } from '@mui/material';
 import { Add, Devices, Wifi, Warning } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -18,11 +18,15 @@ export default function IoT() {
   const [devices, setDevices] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ name: '', type: '', location: '', ipAddress: '', notes: '' });
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'iot_devices'), where('complexId', '==', activeComplexId), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => setDevices(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setDevices(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId]);
 
   const handleCreate = async () => {
@@ -54,7 +58,13 @@ export default function IoT() {
         </Button>
       </Box>
 
-      <Grid container spacing={3} sx={{ mb: 3 }}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          <Grid container spacing={3} sx={{ mb: 3 }}>
         <Grid item xs={12} sm={4}>
           <Card><CardContent>
             <Typography variant="h3" fontWeight={700}>{devices.length}</Typography>
@@ -116,6 +126,8 @@ export default function IoT() {
           </TableBody>
         </Table>
       </TableContainer>
+        </>
+      )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Agregar Dispositivo IoT</DialogTitle>

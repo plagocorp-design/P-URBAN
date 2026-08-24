@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, TextField, Grid, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions, MenuItem, Tabs, Tab
+  DialogContent, DialogActions, MenuItem, Tabs, Tab, Alert, CircularProgress
 } from '@mui/material';
 import { Add, EventSeat, Cancel, Search } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -18,16 +18,27 @@ export default function Reservas() {
   const [tab, setTab] = useState(0);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ zoneId: '', date: '', startTime: '', endTime: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const loadedRef = useRef(new Set());
 
   useEffect(() => {
     if (!activeComplexId) return;
     const unsubZones = onSnapshot(
       query(collection(db, 'zones'), where('complexId', '==', activeComplexId)),
-      (snap) => setZones(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+      (snap) => {
+        setZones(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        loadedRef.current.add('zones');
+        if (loadedRef.current.size >= 3) setLoading(false);
+      }
     );
     const unsubRes = onSnapshot(
       query(collection(db, 'reservations'), where('complexId', '==', activeComplexId), orderBy('date', 'desc')),
-      (snap) => setReservations(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+      (snap) => {
+        setReservations(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        loadedRef.current.add('reservations');
+        if (loadedRef.current.size >= 3) setLoading(false);
+      }
     );
     const unsubUsers = onSnapshot(
       query(collection(db, 'users'), where('complexId', '==', activeComplexId)),
@@ -35,6 +46,8 @@ export default function Reservas() {
         const map = {};
         snap.docs.forEach(d => { map[d.id] = d.data().name || d.data().email || d.id; });
         setUsers(map);
+        loadedRef.current.add('users');
+        if (loadedRef.current.size >= 3) setLoading(false);
       }
     );
     return () => { unsubZones(); unsubRes(); unsubUsers(); };
@@ -45,17 +58,28 @@ export default function Reservas() {
 
   const handleCreate = async () => {
     if (!form.zoneId || !form.date || !form.startTime) return;
-    await addDoc(collection(db, 'reservations'), {
-      complexId: activeComplexId, ...form,
-      userId: currentUser.uid, userName: (userProfile?.name || userProfile?.displayName || ''),
-      status: 'confirmed', createdAt: serverTimestamp()
-    });
-    setForm({ zoneId: '', date: '', startTime: '', endTime: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'reservations'), {
+        complexId: activeComplexId, ...form,
+        userId: currentUser.uid, userName: (userProfile?.name || userProfile?.displayName || ''),
+        status: 'confirmed', createdAt: serverTimestamp()
+      });
+      setForm({ zoneId: '', date: '', startTime: '', endTime: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al crear reserva: ' + err.message);
+    }
   };
 
   const handleCancel = async (id) => {
-    await updateDoc(doc(db, 'reservations', id), { status: 'cancelled', cancelledAt: serverTimestamp() });
+    if (!window.confirm('¿Cancelar esta reserva?')) return;
+    setError('');
+    try {
+      await updateDoc(doc(db, 'reservations', id), { status: 'cancelled', cancelledAt: serverTimestamp() });
+    } catch (err) {
+      setError('Error al cancelar: ' + err.message);
+    }
   };
 
   const getZoneName = (zoneId) => zones.find(z => z.id === zoneId)?.name || 'Desconocida';
@@ -69,7 +93,15 @@ export default function Reservas() {
         </Button>
       </Box>
 
-      <Grid container spacing={3} sx={{ mb: 3 }}>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          <Grid container spacing={3} sx={{ mb: 3 }}>
         <Grid item xs={12} sm={4}>
           <Card><CardContent>
             <Typography variant="h3" fontWeight={700}>{zones.length}</Typography>
@@ -175,6 +207,8 @@ export default function Reservas() {
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+        </>
       )}
 
       <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>

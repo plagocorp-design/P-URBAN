@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Box, Typography, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Chip } from '@mui/material';
+import React, { useState, useEffect, useRef } from 'react';
+import { Box, Typography, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Chip, CircularProgress } from '@mui/material';
 import { db } from '../../../config/firebase';
 import { collection, query, where, onSnapshot, orderBy } from 'firebase/firestore';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -8,6 +8,8 @@ export default function MisReservas() {
   const { activeComplexId, userProfile, currentUser } = useAuth();
   const [reservations, setReservations] = useState([]);
   const [zones, setZones] = useState({});
+  const [loading, setLoading] = useState(true);
+  const loadedRef = useRef(new Set());
 
   useEffect(() => {
     if (!activeComplexId || !userProfile) return;
@@ -16,11 +18,17 @@ export default function MisReservas() {
       const z = {};
       snap.docs.forEach(d => { z[d.id] = d.data().name; });
       setZones(z);
+      loadedRef.current.add('zones');
+      if (loadedRef.current.size >= 2) setLoading(false);
     });
 
     const unsubRes = onSnapshot(
       query(collection(db, 'reservations'), where('complexId', '==', activeComplexId), where('userId', '==', currentUser.uid), orderBy('date', 'desc')),
-      (snap) => setReservations(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+      (snap) => {
+        setReservations(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        loadedRef.current.add('reservations');
+        if (loadedRef.current.size >= 2) setLoading(false);
+      }
     );
 
     return () => { unsubZones(); unsubRes(); };
@@ -31,7 +39,12 @@ export default function MisReservas() {
   return (
     <Box>
       <Typography variant="h4" fontWeight={700} sx={{ mb: 3 }}>Mis Reservas</Typography>
-      <TableContainer component={Paper}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <TableContainer component={Paper}>
         <Table>
           <TableHead>
             <TableRow>
@@ -55,6 +68,7 @@ export default function MisReservas() {
           </TableBody>
         </Table>
       </TableContainer>
+      )}
     </Box>
   );
 }

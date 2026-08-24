@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Box, Typography, Card, CardContent, TextField, IconButton, List, ListItem,
-  ListItemAvatar, ListItemText, Avatar, Divider, Badge
+  ListItemAvatar, ListItemText, Avatar, Divider, Badge, CircularProgress
 } from '@mui/material';
-import { Send } from '@mui/icons-material';
+import { Send, DoneAll } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
-import { collection, query, where, onSnapshot, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, orderBy, addDoc, serverTimestamp, doc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { useAuth } from '../../../contexts/AuthContext';
 import dayjs from 'dayjs';
 
@@ -16,11 +16,17 @@ export default function Chat() {
   const [selectedChat, setSelectedChat] = useState(null);
   const [contacts, setContacts] = useState([]);
   const messagesEndRef = useRef(null);
+  const [loading, setLoading] = useState(true);
+  const loadedRef = useRef(new Set());
 
   useEffect(() => {
     if (!activeComplexId) return;
     const q = query(collection(db, 'users'), where('complexId', '==', activeComplexId), where('role', '==', 'resident'));
-    return onSnapshot(q, (snap) => setContacts(snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.id !== currentUser?.uid)));
+    return onSnapshot(q, (snap) => {
+      setContacts(snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.id !== currentUser?.uid));
+      loadedRef.current.add('contacts');
+      if (loadedRef.current.size >= 2) setLoading(false);
+    });
   }, [activeComplexId, currentUser?.uid]);
 
   useEffect(() => {
@@ -30,6 +36,8 @@ export default function Chat() {
     return onSnapshot(q, (snap) => {
       setMessages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+      loadedRef.current.add('messages');
+      if (loadedRef.current.size >= 2) setLoading(false);
     });
   }, [selectedChat, activeComplexId, currentUser?.uid]);
 
@@ -45,7 +53,13 @@ export default function Chat() {
 
   return (
     <Box sx={{ display: 'flex', height: 'calc(100vh - 120px)' }}>
-      <Card sx={{ width: 280, mr: 2, overflow: 'auto' }}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', width: '100%' }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          <Card sx={{ width: 280, mr: 2, overflow: 'auto' }}>
         <CardContent sx={{ p: 1 }}>
           <Typography variant="h6" fontWeight={700} sx={{ p: 1 }}>Chats</Typography>
           <List dense>
@@ -77,22 +91,29 @@ export default function Chat() {
             </Box>
 
             <Box sx={{ flex: 1, overflow: 'auto', p: 2 }}>
-              {messages.map((msg) => (
-                <Box key={msg.id} sx={{
-                  display: 'flex', justifyContent: msg.senderId === currentUser.uid ? 'flex-end' : 'flex-start', mb: 1
-                }}>
-                  <Box sx={{
-                    maxWidth: '70%', p: 1.5, borderRadius: 2,
-                    bgcolor: msg.senderId === currentUser.uid ? 'primary.main' : 'grey.200',
-                    color: msg.senderId === currentUser.uid ? 'white' : 'text.primary'
-                  }}>
-                    <Typography variant="body2">{msg.text}</Typography>
-                    <Typography variant="caption" sx={{ opacity: 0.7, display: 'block', textAlign: 'right' }}>
-                      {msg.createdAt ? dayjs(msg.createdAt.toDate()).format('HH:mm') : ''}
-                    </Typography>
+              {messages.map((msg) => {
+                const isOwn = msg.senderId === currentUser.uid;
+                if (!isOwn && !(msg.readBy || []).includes(currentUser.uid)) {
+                  updateDoc(doc(db, 'chat_messages', msg.id), { readBy: arrayUnion(currentUser.uid) }).catch(() => {});
+                }
+                return (
+                  <Box key={msg.id} sx={{ display: 'flex', justifyContent: isOwn ? 'flex-end' : 'flex-start', mb: 1 }}>
+                    <Box sx={{
+                      maxWidth: '70%', p: 1.5, borderRadius: 2,
+                      bgcolor: isOwn ? 'primary.main' : 'grey.200',
+                      color: isOwn ? 'white' : 'text.primary'
+                    }}>
+                      <Typography variant="body2">{msg.text}</Typography>
+                      <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
+                        <Typography variant="caption" sx={{ opacity: 0.7 }}>
+                          {msg.createdAt ? dayjs(msg.createdAt.toDate()).format('HH:mm') : ''}
+                        </Typography>
+                        {isOwn && <DoneAll sx={{ fontSize: 14, color: (msg.readBy || []).length > 0 ? 'primary.main' : 'grey.500' }} />}
+                      </Box>
+                    </Box>
                   </Box>
-                </Box>
-              ))}
+                );
+              })}
               <div ref={messagesEndRef} />
             </Box>
 
@@ -109,6 +130,8 @@ export default function Chat() {
           </Box>
         )}
       </Card>
+        </>
+      )}
     </Box>
   );
 }

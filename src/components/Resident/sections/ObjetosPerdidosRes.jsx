@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Grid, Chip, Avatar, Button, Dialog, DialogTitle,
-  DialogContent, DialogActions, TextField, MenuItem, IconButton
+  DialogContent, DialogActions, TextField, MenuItem, IconButton, Alert
 } from '@mui/material';
 import { HelpOutline, Add } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
@@ -16,6 +16,7 @@ export default function ObjetosPerdidosRes() {
   const [items, setItems] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [form, setForm] = useState({ title: '', type: 'Perdido', description: '', location: '', contact: '' });
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!activeComplexId) return;
@@ -25,20 +26,26 @@ export default function ObjetosPerdidosRes() {
 
   const handleCreate = async () => {
     if (!form.title || !form.type) return;
-    await addDoc(collection(db, 'lost_found'), {
-      complexId: activeComplexId, ...form, status: 'active',
-      reporterId: currentUser.uid,
-      reporterName: (userProfile?.name || userProfile?.displayName || ''),
-      createdAt: serverTimestamp()
-    });
-    setForm({ title: '', type: 'Perdido', description: '', location: '', contact: '' });
-    setOpenDialog(false);
+    setError('');
+    try {
+      await addDoc(collection(db, 'lost_found'), {
+        complexId: activeComplexId, ...form, status: 'active',
+        reporterId: currentUser.uid,
+        reporterName: (userProfile?.name || userProfile?.displayName || ''),
+        createdAt: serverTimestamp()
+      });
+      setForm({ title: '', type: 'Perdido', description: '', location: '', contact: '' });
+      setOpenDialog(false);
+    } catch (err) {
+      setError('Error al reportar objeto: ' + err.message);
+    }
   };
 
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h4" fontWeight={700}>Objetos Perdidos</Typography>
+        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <Button variant="contained" startIcon={<Add />} onClick={() => setOpenDialog(true)}>Reportar Objeto</Button>
       </Box>
       <Grid container spacing={2}>

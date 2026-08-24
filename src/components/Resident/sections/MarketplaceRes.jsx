@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Box, Typography, Card, CardContent, Grid, Avatar, Chip } from '@mui/material';
-import { Phone } from '@mui/icons-material';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Box, Typography, Card, CardContent, Grid, Avatar, Chip, TextField, InputAdornment } from '@mui/material';
+import { Phone, Search } from '@mui/icons-material';
 import { db } from '../../../config/firebase';
 import { collection, query, where, onSnapshot, orderBy } from 'firebase/firestore';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -8,6 +8,8 @@ import { useAuth } from '../../../contexts/AuthContext';
 export default function MarketplaceRes() {
   const { activeComplexId } = useAuth();
   const [items, setItems] = useState([]);
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
 
   useEffect(() => {
     if (!activeComplexId) return;
@@ -15,13 +17,48 @@ export default function MarketplaceRes() {
     return onSnapshot(q, (snap) => setItems(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
   }, [activeComplexId]);
 
+  const categories = useMemo(() => {
+    const cats = [...new Set(items.map(i => i.category).filter(Boolean))];
+    return cats;
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    return items.filter(item => {
+      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
+      if (search) {
+        const s = search.toLowerCase();
+        return (
+          (item.title || '').toLowerCase().includes(s) ||
+          (item.description || '').toLowerCase().includes(s)
+        );
+      }
+      return true;
+    });
+  }, [items, search, categoryFilter]);
+
   return (
     <Box>
       <Typography variant="h4" fontWeight={700} sx={{ mb: 3 }}>Marketplace</Typography>
+      <Card sx={{ mb: 3 }}>
+        <CardContent>
+          <TextField
+            fullWidth size="small" placeholder="Buscar artículos..."
+            value={search} onChange={(e) => setSearch(e.target.value)}
+            InputProps={{ startAdornment: <InputAdornment position="start"><Search /></InputAdornment> }}
+            sx={{ mb: 2 }}
+          />
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            <Chip label="Todos" color={categoryFilter === 'all' ? 'primary' : 'default'} onClick={() => setCategoryFilter('all')} />
+            {categories.map(cat => (
+              <Chip key={cat} label={cat} color={categoryFilter === cat ? 'primary' : 'default'} onClick={() => setCategoryFilter(cat)} />
+            ))}
+          </Box>
+        </CardContent>
+      </Card>
       <Grid container spacing={2}>
-        {items.length === 0 ? (
-          <Grid item xs={12}><Card><CardContent><Typography color="text.secondary" align="center">Sin artículos publicados</Typography></CardContent></Card></Grid>
-        ) : items.map((item) => (
+        {filtered.length === 0 ? (
+          <Grid item xs={12}><Card><CardContent><Typography color="text.secondary" align="center">{items.length === 0 ? 'Sin artículos publicados' : 'Sin resultados para la búsqueda'}</Typography></CardContent></Card></Grid>
+        ) : filtered.map((item) => (
           <Grid item xs={12} sm={6} md={4} key={item.id}>
             <Card sx={{ height: '100%' }}>
               {item.imageUrl && (

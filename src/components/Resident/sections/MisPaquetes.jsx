@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Box, Typography, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Chip } from '@mui/material';
+import { Box, Typography, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Chip, CircularProgress } from '@mui/material';
 import { db } from '../../../config/firebase';
 import { collection, query, where, onSnapshot, orderBy } from 'firebase/firestore';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -8,13 +8,17 @@ import dayjs from 'dayjs';
 export default function MisPaquetes() {
   const { activeComplexId, userProfile } = useAuth();
   const [packages, setPackages] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!activeComplexId || !userProfile) return;
     const q = query(collection(db, 'packages'), where('complexId', '==', activeComplexId),
       where('tower', '==', userProfile.tower), where('apartment', '==', userProfile.apartment),
       orderBy('receivedAt', 'desc'));
-    return onSnapshot(q, (snap) => setPackages(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+    return onSnapshot(q, (snap) => {
+      setPackages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    });
   }, [activeComplexId, userProfile]);
 
   const statusColor = { 'Pending Pickup': 'warning', 'Awaiting Confirmation': 'info', 'Delivered': 'success', 'Closed': 'success', 'Returned': 'error' };
@@ -22,7 +26,12 @@ export default function MisPaquetes() {
   return (
     <Box>
       <Typography variant="h4" fontWeight={700} sx={{ mb: 3 }}>Mis Paquetes</Typography>
-      <TableContainer component={Paper}>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <TableContainer component={Paper}>
         <Table>
           <TableHead>
             <TableRow>
@@ -46,6 +55,7 @@ export default function MisPaquetes() {
           </TableBody>
         </Table>
       </TableContainer>
+      )}
     </Box>
   );
 }
