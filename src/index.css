@@ -1,19 +1,39 @@
-/* Import League Spartan font from Google Fonts */
-@import url('https://fonts.googleapis.com/css2?family=League+Spartan:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=League+Spartan:wght@300;400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700&display=swap');
 
 :root {
-  font-family: 'League Spartan', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+  --primary-main: #4F46E5;
+  --primary-light: #818CF8;
+  --primary-dark: #3730A3;
+  --secondary-main: #059669;
+  --bg-default: #F1F5F9;
+  --bg-paper: #FFFFFF;
+  --text-primary: #0F172A;
+  --text-secondary: #64748B;
+  --border-color: rgba(0, 0, 0, 0.06);
+
+  font-family: 'League Spartan', 'Inter', 'Roboto', sans-serif;
   line-height: 1.5;
   font-weight: 400;
-
-  color-scheme: light;
-  color: #212529;
-  background-color: #F8F9FA;
+  color-scheme: light dark;
+  color: var(--text-primary);
+  background-color: var(--bg-default);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+[data-theme="dark"] {
+  --primary-main: #818CF8;
+  --primary-light: #A5B4FC;
+  --primary-dark: #6366F1;
+  --secondary-main: #34D399;
+  --bg-default: #0B0F19;
+  --bg-paper: #111827;
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --border-color: rgba(255, 255, 255, 0.06);
 }
 
 * {
@@ -24,7 +44,8 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  font-family: 'League Spartan', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+  font-family: 'League Spartan', 'Inter', 'Roboto', sans-serif;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 #root {
@@ -32,25 +53,101 @@ body {
   width: 100%;
 }
 
-/* Ensure consistent font rendering across browsers */
 input, textarea, select, button {
   font-family: inherit;
 }
 
-/* Custom scrollbar for webkit browsers */
+/* Premium scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
-  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.12);
+  border-radius: 100px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #a8a8a8;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Selection */
+::selection {
+  background: rgba(79, 70, 229, 0.2);
+  color: inherit;
+}
+
+[data-theme="dark"] ::selection {
+  background: rgba(129, 140, 248, 0.25);
+}
+
+/* Focus visible */
+:focus-visible {
+  outline: 2px solid var(--primary-main);
+  outline-offset: 2px;
+}
+
+/* Smooth transitions for theme change */
+*, *::before, *::after {
+  transition-property: background-color, border-color;
+  transition-duration: 0s;
+}
+
+/* Disable transitions on load to prevent flash */
+.loading * {
+  transition-duration: 0s !important;
+}
+
+/* Page transitions */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Subtle glow effect for focused inputs */
+.MuiOutlinedInput-root.Mui-focused {
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.08);
+}
+
+[data-theme="dark"] .MuiOutlinedInput-root.Mui-focused {
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.1);
+}
+
+/* Card hover lift */
+.MuiCard-root {
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Button press effect */
+.MuiButton-root:active {
+  transform: scale(0.98);
+}
+
+/* Avatar gradient fallback */
+.MuiAvatar-root {
+  font-weight: 600;
+}
+
+/* Chip hover effect */
+.MuiChip-root {
+  transition: all 0.15s ease;
+}
+
+/* Premium alert styling */
+.MuiAlert-root {
+  border-radius: 12px;
+  font-weight: 500;
 }
