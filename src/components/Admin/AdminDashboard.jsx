@@ -26,6 +26,7 @@ const Mascotas = React.lazy(() => import('./community/Mascotas'));
 const ObjetosPerdidos = React.lazy(() => import('./community/ObjetosPerdidos'));
 const Configuracion = React.lazy(() => import('./system/Configuracion'));
 const Auditoria = React.lazy(() => import('./system/Auditoria'));
+const Visitantes = React.lazy(() => import('./operations/Visitantes'));
 
 const Loader = () => (
   <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '50vh' }}>
@@ -61,6 +62,7 @@ export default function AdminDashboard() {
           <Route path="objetos-perdidos" element={<ObjetosPerdidos />} />
           <Route path="configuracion" element={<Configuracion />} />
           <Route path="auditoria" element={<Auditoria />} />
+          <Route path="visitantes" element={<Visitantes />} />
         </Routes>
       </Suspense>
     </DashboardLayout>

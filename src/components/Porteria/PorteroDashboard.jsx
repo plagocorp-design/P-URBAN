@@ -8,6 +8,7 @@ const HomePortero = React.lazy(() => import('./sections/HomePortero'));
 const PaqueteriaPortero = React.lazy(() => import('./sections/PaqueteriaPortero'));
 const AccesoPortero = React.lazy(() => import('./sections/AccesoPortero'));
 const CitofoniaPortero = React.lazy(() => import('./sections/CitofoniaPortero'));
+const ScanVisitor = React.lazy(() => import('./sections/ScanVisitor'));
 
 const Loader = () => (
   <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '50vh' }}>
@@ -35,6 +36,7 @@ export default function PorteroDashboard() {
           <Route path="paqueteria" element={<PaqueteriaPortero />} />
           <Route path="acceso" element={<AccesoPortero />} />
           <Route path="citofonia" element={<CitofoniaPortero />} />
+          <Route path="visitantes" element={<ScanVisitor />} />
         </Routes>
       </Suspense>
     </DashboardLayout>

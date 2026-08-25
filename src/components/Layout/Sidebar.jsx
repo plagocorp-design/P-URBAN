@@ -12,7 +12,7 @@ import {
   People, EventSeat, AccountBalance, Assessment, Groups,
   Forum, Chat, Event, Poll, Store, Description,
   Pets, HelpOutline,
-  Settings, History
+  Settings, History, QrCodeScanner
 } from '@mui/icons-material';
 import { useAuth } from '../../contexts/AuthContext';
 import { useComplex } from '../../contexts/ComplexContext';
@@ -32,6 +32,7 @@ const menuSections = {
         { label: 'Custodia', icon: <Inventory fontSize="small" />, path: '/admin/custodia' },
         { label: 'Mantenimiento', icon: <Build fontSize="small" />, path: '/admin/mantenimiento' },
         { label: 'IoT', icon: <Devices fontSize="small" />, path: '/admin/iot' },
+        { label: 'Visitantes', icon: <QrCodeScanner fontSize="small" />, path: '/admin/visitantes' },
       ]
     },
     {
@@ -95,6 +96,7 @@ const menuSections = {
         { label: 'Paquetería', icon: <Inventory2 fontSize="small" />, path: '/portero/paqueteria' },
         { label: 'Acceso', icon: <DirectionsCar fontSize="small" />, path: '/portero/acceso' },
         { label: 'Citofonía', icon: <Phone fontSize="small" />, path: '/portero/citofonia' },
+        { label: 'Visitantes', icon: <QrCodeScanner fontSize="small" />, path: '/portero/visitantes' },
       ]
     }
   ],

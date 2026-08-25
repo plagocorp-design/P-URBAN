@@ -1,19 +1,42 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <!-- Favicon principal -->
     <link rel="icon" type="image/svg+xml" href="/plago.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>p-urban</title>
-    <!-- reCAPTCHA Enterprise
-         Vite does NOT replace env vars inside raw <script src> at build time for this pattern.
-         We load it dynamically in code (see src/utils/recaptcha.js) using the VITE_RECAPTCHA_SITE_KEY at runtime.
-         Keeping a no-op placeholder here to avoid 404s. The key is injected client-side when needed.
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>P-Urban</title>
+
+    <!-- PWA -->
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#4F46E5" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="P-Urban" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
+
+    <!-- SEO -->
+    <meta name="description" content="P-Urban - Plataforma de gestión residencial inteligente" />
+    <meta name="keywords" content="gestión residencial, conjunto cerrado, administración, seguridad" />
+
+    <!-- Open Graph -->
+    <meta property="og:title" content="P-Urban" />
+    <meta property="og:description" content="Gestión residencial inteligente" />
+    <meta property="og:type" content="website" />
+
+    <!-- reCAPTCHA Enterprise -->
+    <!--
     -->
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
+    <script>
+      // Register Service Worker
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+    </script>
   </body>
 </html>

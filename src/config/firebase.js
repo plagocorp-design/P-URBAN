@@ -4,7 +4,7 @@ import { initializeApp, getApps, getApp, deleteApp } from 'firebase/app';
 import { getAuth, setPersistence, inMemoryPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getFirestore, initializeFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import { getAnalytics } from 'firebase/analytics';
+// getAnalytics imported dynamically below to avoid ad-blocker拦截
 
 import { firebaseConfig } from './clientConfig';
 
@@ -100,11 +100,12 @@ try {
     const host = window.location?.hostname || '';
     const isProd = host === 'p-urban.web.app' || host === 'p-urban.firebaseapp.com';
     if (isProd) {
-      analytics = getAnalytics(app);
+      import('firebase/analytics').then(({ getAnalytics }) => {
+        analytics = getAnalytics(app);
+      }).catch(() => {});
     }
   }
 } catch (e) {
-  // Analytics can fail on localhost or unsupported environments; safe to ignore but log once
   console.warn('Analytics no inicializado:', e?.message || e);
 }
 
